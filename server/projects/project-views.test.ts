@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_PROJECT_ITEM_CAP } from "../../shared/project-limits";
 import type { GraphqlError } from "../github/graphql";
 import { loadProjectViews, planMembership, readMembership, toProjectView, toRawViews, type RunGraphql } from "./project-views";
 
@@ -150,7 +151,7 @@ describe("loadProjectViews", () => {
       for (let index = 0; index < filterCount(args); index += 1) aliases[`v${index}`] = idsPage([`PVTI_${calls.length}_${index}`], null);
       return membershipAnswer(aliases);
     };
-    const result = await loadProjectViews("noe", 3, run);
+    const result = await loadProjectViews("noe", 3, DEFAULT_PROJECT_ITEM_CAP, run);
     expect(calls.sort((a, b) => b - a)).toEqual([10, 1]);
     expect(result.views).toHaveLength(11);
     expect(result.views.every((view) => view.itemIds !== null && view.itemIds.length === 1)).toBe(true);
@@ -163,7 +164,7 @@ describe("loadProjectViews", () => {
       if (args.some((arg) => arg.startsWith("after="))) throw new Error("gh died");
       return membershipAnswer({ v0: idsPage(["PVTI_a"], "cursor-1") });
     };
-    const result = await loadProjectViews("noe", 3, run);
+    const result = await loadProjectViews("noe", 3, DEFAULT_PROJECT_ITEM_CAP, run);
     expect(result.views[0]).toMatchObject({ itemIds: ["PVTI_a"], matchesTruncated: true });
     expect(result.interrupted).toBe(true);
   });
@@ -173,7 +174,7 @@ describe("loadProjectViews", () => {
       isMembership(args)
         ? membershipAnswer({}, [{ message: "bad filter", path: ["asUser", "projectV2", "v0"] }])
         : viewsAnswer(["status:"]);
-    const result = await loadProjectViews("noe", 3, run);
+    const result = await loadProjectViews("noe", 3, DEFAULT_PROJECT_ITEM_CAP, run);
     expect(result.views[0]).toMatchObject({ itemIds: null, filterError: "bad filter" });
     expect(result.interrupted).toBe(false);
   });
@@ -183,7 +184,7 @@ describe("loadProjectViews", () => {
       if (isMembership(args)) throw new Error("network down");
       return viewsAnswer(["is:open"]);
     };
-    const result = await loadProjectViews("noe", 3, run);
+    const result = await loadProjectViews("noe", 3, DEFAULT_PROJECT_ITEM_CAP, run);
     expect(result.views[0]).toMatchObject({ itemIds: null, filterError: "network down" });
     expect(result.interrupted).toBe(true);
   });
@@ -192,6 +193,6 @@ describe("loadProjectViews", () => {
     const run: RunGraphql = async () => {
       throw new Error("no scope");
     };
-    expect(await loadProjectViews("noe", 3, run)).toEqual({ views: [], fields: [], error: "no scope", interrupted: true });
+    expect(await loadProjectViews("noe", 3, DEFAULT_PROJECT_ITEM_CAP, run)).toEqual({ views: [], fields: [], error: "no scope", interrupted: true });
   });
 });

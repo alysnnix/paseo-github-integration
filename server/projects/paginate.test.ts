@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectPages, type Page } from "./paginate";
+import { collectPages, estimateWalkPoints, type Page } from "./paginate";
 
 function page(nodes: number[], next: string | null, totalCount = 0): Page<number> {
   return { nodes, hasNextPage: next !== null, endCursor: next, totalCount };
@@ -84,5 +84,13 @@ describe("collectPages", () => {
       totalCount: 10,
     }));
     expect(missing).toMatchObject({ nodes: [1], truncated: true, interrupted: true });
+  });
+});
+
+describe("estimateWalkPoints", () => {
+  it("is about five points a page of 100, rounded up", () => {
+    expect(estimateWalkPoints(100)).toBe(5);
+    expect(estimateWalkPoints(101)).toBe(10);
+    expect(estimateWalkPoints(2000)).toBe(100);
   });
 });

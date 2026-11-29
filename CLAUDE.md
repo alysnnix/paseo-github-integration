@@ -22,7 +22,7 @@ you are about to touch one of the following, this is where it actually lives.
   `server/board/handler.ts`.
 - Checks on open pull requests: `server/board/checks.ts`, called only from `pull-requests.ts`.
 - One project's items, fields and views: `server/projects/single.ts` runs the page walk
-  (`server/projects/paginate.ts`, `MAX_PROJECT_ITEMS`) and `project-views.ts` side by side;
+  (`server/projects/paginate.ts`, capped at `DEFAULT_PROJECT_ITEM_CAP` from `shared/project-limits.ts`) and `project-views.ts` side by side;
   `project-query.ts` holds the GraphQL strings, `project-items.ts` the item mapping and
   `project-fields.ts` the field list; the contracts are in `shared/projects.ts`. On the client,
   `use-project-query.tsx` is the fetch; `client/lib/project-field-values.ts`, `project-grouping.ts`
@@ -233,6 +233,32 @@ a field's value off an item. The rules worth knowing:
   `project-v4`), because a cached entry of the old shape would parse as an empty project for up to
   five minutes. The old file stays on disk, unread.
 - A `SectionList` must not sit inside a `ScrollView`, so the notices are its header.
+
+## Projects: load more
+
+The walk stops at a cap (`DEFAULT_PROJECT_ITEM_CAP`, 1000) and the client can raise it a step at a time
+(`PROJECT_ITEMS_STEP`) up to `PROJECT_ITEMS_CEILING` (5000); all three are in `shared/project-limits.ts`,
+a file of plain values both runtimes import.
+
+- **`cap` is an input of `board.project`, not a setting.** The default stays bounded for everyone and
+  more is an explicit choice made at the "Showing N of M" notice. It is client state in
+  `use-project-query.tsx` (reset when the project closes) and part of the query key
+  `["project", owner, number, cap]`; `useMarkProjectItemMerged` still matches by the `["project"]`
+  prefix.
+- **The daemon's cache keys on it**, but the default cap keeps the key it always had
+  (`projectCacheKey`), so no entry is orphaned and no cache name bump is needed: the answer's shape did
+  not change.
+- **The cap goes to both halves of the load**: the item pages and the view-filter membership
+  (`loadProjectViews(…, cap)`), so `matchesTruncated` and the tab counts agree with the items.
+- **A big load is refused before it starts.** `assertCanSpend(estimateWalkPoints(cap))` checks the last
+  `rateLimit` reading against the 100-point floor, so a 5000-item walk does not cross the floor halfway
+  and lose its partial answer. `assertBudget` still guards every call.
+- **A big load that fails goes back to the last cap that worked** (`lastGoodCap`), shows the reason in
+  the notice ("Could not load more: …") and keeps the board on screen. Without that an error replaces
+  the whole board and Refresh retries the same refused load. The estimate behind the refusal is a lower
+  bound (item pages for the full cap; not the filter membership walks, not what is left in the project).
+- **`keepPreviousData`** keeps the smaller answer on screen while the bigger one loads, and
+  `refreshing` is false for that placeholder so the Refresh spinner does not claim it.
 
 ## Projects: search
 

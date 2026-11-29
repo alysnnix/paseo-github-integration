@@ -3,7 +3,10 @@ import { withItemState } from "../../shared/project-patch";
 import type { loadProject } from "../../shared/projects";
 import { ghGraphqlRaw, nodesOf } from "../github/graphql";
 import { Cache } from "../cache/cache";
-import { collectPages, type Page } from "./paginate";
+import { DEFAULT_PROJECT_ITEM_CAP } from "../../shared/project-limits";
+import { assertCanSpend } from "../github/rate-limit";
+import { collectPages, estimateWalkPoints, type Page } from "./paginate";
+import { projectCacheKey } from "./project-cache-key";
 import { toProjectItems, type GhProjectV2Node } from "./project-items";
 import { PROJECT_PAGE_QUERY, projectNodeOf } from "./project-query";
 import { loadProjectViews } from "./project-views";
@@ -66,8 +69,9 @@ export async function loadProjectHandler({
   owner,
   number,
   force,
+  cap,
 }: z.output<typeof loadProject.input>): Promise<LoadProjectResult> {
-  const key = `${owner}\u0000${number}`;
+  const key = projectCacheKey(owner, number, cap);
   // A walk that lost a page, or a view whose filter could not run, returns what
   // it has, but must not be served again for the next five minutes as if it
   // were the whole project.
@@ -76,6 +80,9 @@ export async function loadProjectHandler({
     key,
     PROJECT_TTL_MS,
     async () => {
+      // Asking for more than the default is a big spend: refuse it up front
+      // when the budget cannot take it, instead of failing halfway.
+      if (cap > DEFAULT_PROJECT_ITEM_CAP) assertCanSpend(estimateWalkPoints(cap), `Loading ${cap} items`);
       let header: GhProjectV2Node | null = null;
       // The views and their filters do not depend on the item pages, so they
       // run beside them rather than after.
@@ -84,8 +91,8 @@ export async function loadProjectHandler({
           const { project, page } = await fetchProjectPage(owner, number, cursor);
           header ??= project;
           return page;
-        }),
-        loadProjectViews(owner, number),
+        }, cap),
+        loadProjectViews(owner, number, cap),
       ]);
       partial = collected.interrupted || views.interrupted;
       const project: GhProjectV2Node = header ?? {};

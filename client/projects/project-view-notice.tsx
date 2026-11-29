@@ -16,6 +16,7 @@ export function ProjectViewNotice({
   viewsError,
   truncatedNote,
   extraNotes,
+  loadMore,
   onOpenOnGitHub,
 }: {
   styles: ProjectsStyles;
@@ -25,6 +26,8 @@ export function ProjectViewNotice({
   truncatedNote: string | null;
   /** What the grouping and sort could not reproduce, said once each. */
   extraNotes: readonly string[];
+  /** The "Load more" button for a project cut short, or `null` when there is nothing more to ask for. */
+  loadMore: { label: string; busy: boolean; onPress: () => void } | null;
   onOpenOnGitHub: () => void;
 }) {
   const notes: string[] = [];
@@ -50,10 +53,22 @@ export function ProjectViewNotice({
           {note}
         </Text>
       ))}
-      {notes.length > 0 ? (
-        <Pressable accessibilityRole="link" onPress={onOpenOnGitHub}>
-          <Text style={styles.linkLabel}>Open on GitHub</Text>
-        </Pressable>
+      {notes.length > 0 || loadMore !== null ? (
+        <View style={styles.noticeActions}>
+          {loadMore !== null ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={loadMore.busy ? "Loading more items" : loadMore.label}
+              disabled={loadMore.busy}
+              onPress={loadMore.onPress}
+            >
+              <Text style={styles.linkLabel}>{loadMore.busy ? "Loading…" : loadMore.label}</Text>
+            </Pressable>
+          ) : null}
+          <Pressable accessibilityRole="link" onPress={onOpenOnGitHub}>
+            <Text style={styles.linkLabel}>Open on GitHub</Text>
+          </Pressable>
+        </View>
       ) : null}
     </View>
   );

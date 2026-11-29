@@ -3,6 +3,7 @@ import { Icon } from "@getpaseo/plugin/client/react-native";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
+import { projectNotices } from "../lib/project-notices";
 import { emptyMessage } from "../lib/project-search";
 import { githubUrlFor, itemsInView, selectView, viewItemCount } from "../lib/project-views";
 import { buildControlsStyles } from "./project-controls.styles";
@@ -43,8 +44,17 @@ export function ProjectBoardView({
   onOpenUrl: (url: string) => void;
   onClose: () => void;
 }) {
-  const { project: detail, loading: detailLoading, refreshing, error: detailError, refresh } =
-    useProjectQuery(owner, number);
+  const {
+    project: detail,
+    loading: detailLoading,
+    refreshing,
+    error: detailError,
+    refresh,
+    loadingMore,
+    moreStep,
+    loadMore,
+    loadMoreError,
+  } = useProjectQuery(owner, number);
 
   // The picked view's id. `selectView` resolves it on every render, so a view
   // that vanished after Refresh falls back to the first instead of to nothing.
@@ -71,6 +81,7 @@ export function ProjectBoardView({
   );
 
   const shownTotal = detail === null ? 0 : detail.items.length;
+  const notices = projectNotices(detail, moreStep, loadingMore, loadMore, loadMoreError);
   const githubUrl = githubUrlFor(detail === null ? "" : detail.url, view);
 
   return (
@@ -137,12 +148,7 @@ export function ProjectBoardView({
             showRepository={manyRepositories}
             collapsed={collapsed}
             emptyText={emptyMessage(shownTotal, query)}
-            viewsError={detail === null ? null : detail.viewsError}
-            truncatedNote={
-              detail !== null && detail.truncated
-                ? `Showing ${shownTotal} of ${detail.totalCount} items.`
-                : null
-            }
+            {...notices}
             onToggle={toggle}
             onOpenOnGitHub={() => githubUrl !== "" && onOpenUrl(githubUrl)}
             onOpenUrl={onOpenUrl}

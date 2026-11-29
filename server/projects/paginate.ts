@@ -1,9 +1,20 @@
+import { DEFAULT_PROJECT_ITEM_CAP } from "../../shared/project-limits";
+
+/** Items per GraphQL page: the connection's own maximum. */
+const PAGE_SIZE = 100;
+/** What a page costs, with headroom: measured at 4 points for 100 items with their fields. */
+const POINTS_PER_PAGE = 5;
+
 /**
- * How many items one project load collects. A project of a few hundred cards
- * is common; one past this is rare enough that stopping and saying so beats an
- * unbounded run of sequential `gh` calls (about a second each).
+ * About how many GraphQL points walking `cap` item pages will spend, for refusing a
+ * big load before it starts rather than failing partway through. A lower bound: it counts the
+ * item pages for the full cap (not what is left in the project, so it can refuse a load that
+ * would have fit) and not the view-filter membership walks, which add about a point per 100
+ * matches per filtered view.
  */
-export const MAX_PROJECT_ITEMS = 1000;
+export function estimateWalkPoints(cap: number): number {
+  return Math.ceil(cap / PAGE_SIZE) * POINTS_PER_PAGE;
+}
 
 /** One page of a GraphQL connection, already reduced to what paging needs. */
 export interface Page<T> {
@@ -52,7 +63,7 @@ async function fetchPageWithRetry<T>(
  */
 export async function collectPages<T>(
   fetchPage: (cursor: string | null) => Promise<Page<T>>,
-  cap: number = MAX_PROJECT_ITEMS,
+  cap: number = DEFAULT_PROJECT_ITEM_CAP,
   /** What is being walked, for the log line when a page fails: "project items", "view matches". */
   what: string = "project items",
 ): Promise<Collected<T>> {

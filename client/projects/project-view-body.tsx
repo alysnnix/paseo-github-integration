@@ -31,6 +31,7 @@ export function ProjectViewBody({
   emptyText,
   viewsError,
   truncatedNote,
+  loadMore,
   onToggle,
   onOpenOnGitHub,
   onOpenUrl,
@@ -47,6 +48,7 @@ export function ProjectViewBody({
   emptyText: string;
   viewsError: string | null;
   truncatedNote: string | null;
+  loadMore: { label: string; busy: boolean; onPress: () => void } | null;
   onToggle: (groupKey: string) => void;
   onOpenOnGitHub: () => void;
   onOpenUrl: (url: string) => void;
@@ -73,6 +75,7 @@ export function ProjectViewBody({
       viewsError={viewsError}
       truncatedNote={truncatedNote}
       extraNotes={extraNotes}
+      loadMore={loadMore}
       onOpenOnGitHub={onOpenOnGitHub}
     />
   );

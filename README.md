@@ -90,8 +90,9 @@ inputs.paseo-github.url = "github:alysnnix/paseo-github-integration";
   not reproduced. A view with more matches than were loaded shows the ones that were.
 - **Projects are read-only.** An item opened from Projects has no Approve or Merge (do those from
   the board or on GitHub), and a draft note has no page to open.
-- **A project board shows up to 1000 items.** It pages through them 100 at a time; past that, or
-  if a later page fails, it says "Showing N of M items" and Open on GitHub has the rest.
+- **A project board loads up to 1000 items, then asks.** It pages through them 100 at a time; past
+  that, or if a later page fails, it says "Showing N of M items" and offers "Load 1000 more", up to
+  5000 (about 5 GitHub points per 100 items). Open on GitHub has anything beyond that.
 - **The board is a `state:open` search.** Closed issues and merged pull requests leave it; there is
   no archive view, and nothing here searches history.
 - **GitHub search backs the sweep**, so its rules apply: results are capped per query, and a

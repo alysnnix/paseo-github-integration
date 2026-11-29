@@ -1,6 +1,8 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 
+import { DEFAULT_PROJECT_ITEM_CAP, PROJECT_ITEMS_CEILING } from "./project-limits";
+
 /** A project field: what GitHub calls it, what kind it is, and a single select's options in order. */
 export const ProjectFieldSchema = z.object({
   id: z.string(),
@@ -134,6 +136,12 @@ export const loadProject = defineRpc({
     owner: z.string().min(1),
     number: z.number().int(),
     force: z.boolean().default(false),
+    /**
+     * The most items to fetch. The default is the usual cap; "Load more" asks for
+     * more, up to the ceiling. A different cap is a different request, so the
+     * daemon keys its cache on it.
+     */
+    cap: z.number().int().min(DEFAULT_PROJECT_ITEM_CAP).max(PROJECT_ITEMS_CEILING).default(DEFAULT_PROJECT_ITEM_CAP),
   }),
   output: z.object({
     title: z.string(),

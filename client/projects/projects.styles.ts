@@ -206,6 +206,7 @@ export function buildProjectsStyles(
     labelText: { color: colors.foreground, fontSize: 11, flexShrink: 1 },
     compactLabels: { flexDirection: "row", gap: 4, paddingHorizontal: 10, paddingTop: 4 },
     noticeBox: { gap: 4 },
+    noticeActions: { flexDirection: "row", gap: 16 },
     notice: { color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 },
     noticeMono: { color: colors.foregroundMuted, fontSize: 12, fontFamily: MONOSPACE },
     linkLabel: { color: colors.accent, fontSize: 12, fontWeight: "600" },

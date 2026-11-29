@@ -1,6 +1,7 @@
 import type { ProjectField, ProjectView } from "../../shared/projects";
 import { ghGraphqlRaw, nodesOf, type GraphqlError, type GraphqlResult } from "../github/graphql";
-import { collectPages, MAX_PROJECT_ITEMS, type Page } from "./paginate";
+import { DEFAULT_PROJECT_ITEM_CAP } from "../../shared/project-limits";
+import { collectPages, type Page } from "./paginate";
 import {
   membershipAlias,
   membershipArgs,
@@ -174,6 +175,7 @@ async function membershipOf(
   number: number,
   filter: string,
   first: Page<string>,
+  cap: number,
 ): Promise<Membership> {
   const collected = await collectPages<string>(
     async (cursor) => {
@@ -185,7 +187,7 @@ async function membershipOf(
       if (!("page" in entry)) throw new Error(entry.error);
       return entry.page;
     },
-    MAX_PROJECT_ITEMS,
+    cap,
     "view matches",
   );
   return { ids: collected.nodes, truncated: collected.truncated, interrupted: collected.interrupted };
@@ -209,6 +211,7 @@ async function memberships(
   owner: string,
   number: number,
   filters: readonly string[],
+  cap: number,
 ): Promise<Membership[]> {
   const chunks: string[][] = [];
   for (let start = 0; start < filters.length; start += FILTERS_PER_CALL) {
@@ -229,7 +232,7 @@ async function memberships(
           continue;
         }
         try {
-          answers.push(await membershipOf(run, owner, number, chunk[index] ?? "", entry.page));
+          answers.push(await membershipOf(run, owner, number, chunk[index] ?? "", entry.page, cap));
         } catch (error) {
           answers.push({ error: messageOf(error), transient: true });
         }
@@ -260,6 +263,7 @@ export function toProjectView(raw: RawView, membership: Membership | null): Proj
 export async function loadProjectViews(
   owner: string,
   number: number,
+  cap: number = DEFAULT_PROJECT_ITEM_CAP,
   run: RunGraphql = ghGraphqlRaw,
 ): Promise<{ views: ProjectView[]; fields: ProjectField[]; error: string | null; interrupted: boolean }> {
   try {
@@ -269,7 +273,7 @@ export async function loadProjectViews(
     const fields = toProjectFields(schema.fields);
     const raws = toRawViews(schema.views);
     const { filters, aliasOf } = planMembership(raws);
-    const answers = await memberships(run, owner, number, filters);
+    const answers = await memberships(run, owner, number, filters, cap);
 
     const views = raws.map((raw) => {
       const slot = aliasOf.get(raw.filter.trim());

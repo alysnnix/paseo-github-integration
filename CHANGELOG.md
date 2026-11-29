@@ -30,6 +30,10 @@ pin and a line to read before you move.
 
 ### Added
 
+- **Load more for a project cut short.** A project past 1000 items shows "Showing N of M items" with a
+  "Load 1000 more" button, up to 5000 (the ceiling keeps one project from being a minute of work). The
+  items already shown stay while the bigger load runs. A load that the GitHub budget cannot take is
+  refused up front, naming the points it needs and when the budget resets, instead of failing halfway.
 - **A search box over a project's list.** It narrows the open view as you type: a plain word matches
   the title, number, labels, people (author and assignees), milestone or repository; `/repo`, `#123`
   and `@person` narrow to one of those (`#143` is issue 143, not 1430). Matching ignores case and
