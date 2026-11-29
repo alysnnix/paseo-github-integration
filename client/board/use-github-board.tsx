@@ -69,6 +69,8 @@ export function useGitHubBoard(props: PluginSurfaceProps, styles: Styles) {
     setBodyWidth: overlays.setBodyWidth,
     detailTarget: overlays.detailTarget,
     detailItem: overlays.detailItem,
+    selectedId: overlays.selectedId,
+    openDetails: overlays.openDetails,
     detailProgress: overlays.detailProgress,
     closeDetails: overlays.closeDetails,
     savedFraction: settings.savedFraction,

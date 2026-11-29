@@ -9,6 +9,51 @@ pin and a line to read before you move.
 
 ## [Unreleased]
 
+### Changed
+
+- **Projects no longer assume a field called Status.** Built-in fields are read by their type, so a
+  renamed Milestone field still works.
+- The project cache file is now `project-v4.json`, because the answer's shape changed (items carry
+  their fields and a comment count, and the Status columns are gone). The older `project.json`,
+  `project-v2.json` and `project-v3.json` are no longer read and can be deleted.
+
+### Fixed
+
+- **A pull request merged on the board now shows as merged in Projects.** The merge patched only the
+  board's cache, so a project row kept its open glyph until Refresh or five minutes. It now patches
+  the client's cached projects and the daemon's `project-v4` entries, so a refetch does not read the
+  old state back.
+- **A project with more than 100 items lost the rest.** `board.project` asked for `items(first: 100)`
+  once and never followed `endCursor`, so a larger project showed its first hundred cards and said
+  nothing. It now pages through every item, up to 1000. A later page that fails is retried once, and
+  if it fails again the reason is written to the plugin log, not swallowed.
+
+### Added
+
+- **Pressing a project item opens it in the detail panel**, the one the board's cards open: the body,
+  the comments (with their real count), Send to chat and Open on GitHub, with the open row or card
+  outlined. It is read-only: Approve and Merge are not offered from Projects, and a draft note, which
+  has no page, stays inert. An item with nothing for the panel to show still opens on GitHub.
+- **A project's saved views as tabs.** Each tab runs the view's own filter through GitHub
+  (`items(query:)`), so it matches github.com exactly and the plugin parses no filter syntax. A tab
+  shows its filter text and an item count; a filter GitHub could not run shows every item with a
+  note, and a roadmap view is shown as a list with a link to it on GitHub.
+- **Board views as a kanban.** The view's column field gives the columns (every option of a single
+  select, empty ones included, as GitHub draws them), cards follow the view's sort, and the view's row
+  field gives collapsible swimlanes. A card shows the issue number, the title and the view's other
+  fields. A cell shows 20 cards and a Show more button. On a phone it is one column at a time behind
+  chips. It is read-only: no dragging or editing.
+- **Each view's own grouping and sort.** A tab groups and sorts as its saved view does, from the
+  project's own fields: a single select in option order, a milestone by due date then title, a
+  parent issue, an assignee, a date, a number. Groups fold, and the "No <field>" group is shown. On a
+  wide window the view's visible fields (labels, milestone, status, sub-issue progress…) are columns
+  on each row; on a compact one the row stays a title with a few label chips. Long lists are
+  virtualised, so a thousand items scroll like a short list.
+- **Refresh on a project's board**, and a client cache for it: reopening a project within five
+  minutes renders at once instead of fetching again, the same as the main board.
+- **A notice when a project is cut short**: "Showing N of M items", for a project past the 1000-item
+  cap or one whose later pages failed. A partial result is never cached.
+
 ## [1.0.1] — 2026-09-12
 
 ### Changed

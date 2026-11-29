@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type { ItemDetails, MergeMethod, approvePullRequest, mergePullRequest } from "../../shared/board";
 import { ghMutation } from "../github/graphql";
 import { dropCachedItem } from "../board/cache";
+import { markProjectItemMerged } from "../projects/single";
 import { detailsCache, fetchItemDetails } from "./details";
 
 const APPROVE_MUTATION = `mutation($id: ID!, $body: String!) {
@@ -48,5 +49,11 @@ export async function mergeHandler({
   await ghMutation(MERGE_MUTATION, { id, method: MERGE_METHOD_NAMES[method] });
   const details = await refreshDetails(id);
   await dropCachedItem(id);
+  // GitHub has merged it by now; failing to tidy a project's cached copy (a full disk, say) is not
+  // a failed merge, and the entry ages out in minutes. A project fetch already running when the
+  // merge lands can still write the old state back for those minutes: Refresh fixes it.
+  await markProjectItemMerged(id).catch((error: unknown) => {
+    console.warn(`[github-board] could not mark ${id} merged in the project cache: ${String(error)}`);
+  });
   return details;
 }

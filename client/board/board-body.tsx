@@ -1,10 +1,12 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
+import { useMemo } from "react";
 import { ActivityIndicator, Animated, FlatList, Pressable, RefreshControl, Text, View } from "react-native";
 
 import type { Board, BoardItem, ColumnId, PromptSettings } from "../../shared/board";
 import { ItemDetailPanel } from "../detail/detail-panel";
 import type { BoardMode } from "../lib/board-modes";
 import type { BoardRow } from "../lib/sort";
+import { type ProjectOpen, ProjectOpenContext } from "../projects/project-open-context";
 import { ProjectsView } from "../projects/projects-view";
 import { EMPTY_PROMPTS, PromptSettingsView } from "../settings/prompt-settings-view";
 import type { Styles } from "../theme/use-styles";
@@ -37,6 +39,8 @@ export function BoardBody({
   setBodyWidth,
   detailTarget,
   detailItem,
+  selectedId,
+  openDetails,
   detailProgress,
   closeDetails,
   savedFraction,
@@ -61,8 +65,10 @@ export function BoardBody({
   refresh: (login?: string, force?: boolean) => Promise<void>;
   bodyWidth: number | null;
   setBodyWidth: (next: number | null) => void;
-  detailTarget: { item: BoardItem; type: ColumnId } | null;
+  detailTarget: { item: BoardItem; type: ColumnId; reviewable: boolean } | null;
   detailItem: BoardItem | null;
+  selectedId: string | null;
+  openDetails: (item: BoardItem, type: ColumnId, reviewable?: boolean) => void;
   detailProgress: Animated.Value;
   closeDetails: () => void;
   savedFraction: number | null;
@@ -70,6 +76,16 @@ export function BoardBody({
   openSendDialog: (item: BoardItem, type: ColumnId) => void;
   dropItem: (itemId: string) => void;
 }) {
+  // How a project's rows and cards open the panel. Approve and merge are not
+  // offered from Projects, which only reads: the item opens as not reviewable.
+  const projectOpen = useMemo<ProjectOpen>(
+    () => ({
+      selectedId,
+      openDetails: (target) => openDetails(target.item, target.type, false),
+    }),
+    [selectedId, openDetails],
+  );
+
   if (showSettings) {
     return (
       <PromptSettingsView
@@ -91,13 +107,15 @@ export function BoardBody({
           {busy ? <ActivityIndicator color={surfaceProps.theme.colors.accent} /> : null}
         </View>
       ) : mode === "projects" ? (
-        <ProjectsView
-          theme={surfaceProps.theme}
-          layout={surfaceProps.layout}
-          login={board.login}
-          owners={watchedOwners}
-          onOpenUrl={openExternalUrl}
-        />
+        <ProjectOpenContext.Provider value={projectOpen}>
+          <ProjectsView
+            theme={surfaceProps.theme}
+            layout={surfaceProps.layout}
+            login={board.login}
+            owners={watchedOwners}
+            onOpenUrl={openExternalUrl}
+          />
+        </ProjectOpenContext.Provider>
       ) : (
         <FlatList
           style={styles.rowList}
@@ -141,6 +159,7 @@ export function BoardBody({
           key={detailItem.id}
           item={detailItem}
           type={detailTarget.type}
+          reviewable={detailTarget.reviewable}
           styles={styles}
           accentColor={surfaceProps.theme.colors.accent}
           foregroundColor={surfaceProps.theme.colors.foreground}

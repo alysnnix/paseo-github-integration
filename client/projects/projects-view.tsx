@@ -3,7 +3,7 @@
  * folded into the four-column board, because a project is not one of the
  * viewer's relationships to an item — it is a container an item can sit in,
  * several at once, including drafts that are not issues at all. See
- * `shared/board.ts` for `listProjects` and `loadProject`.
+ * `shared/board.ts` for `listProjects` and `shared/projects.ts` for `loadProject`.
  */
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import type { JSX } from "react";
@@ -43,6 +43,7 @@ export function ProjectsView(props: {
       <ProjectBoardView
         theme={theme}
         styles={styles}
+        compact={layout.compact}
         owner={target.owner}
         number={target.number}
         onOpenUrl={onOpenUrl}
