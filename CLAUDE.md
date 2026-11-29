@@ -21,12 +21,14 @@ you are about to touch one of the following, this is where it actually lives.
   `server/board/issues.ts`, `pull-requests.ts` and `discussions.ts`, orchestrated by
   `server/board/handler.ts`.
 - Checks on open pull requests: `server/board/checks.ts`, called only from `pull-requests.ts`.
-- One project's items and views: `server/projects/single.ts` runs the page walk
+- One project's items, fields and views: `server/projects/single.ts` runs the page walk
   (`server/projects/paginate.ts`, `MAX_PROJECT_ITEMS`) and `project-views.ts` side by side;
-  `project-query.ts` holds the GraphQL strings and `project-items.ts` the item mapping; the
-  contracts are in `shared/projects.ts`. On the client, `use-project-query.tsx` is the fetch,
-  `client/lib/project-views.ts` the pure view logic, and `project-view-tabs.tsx`,
-  `project-view-notice.tsx` and `project-item-list.tsx` the pieces `project-board-view.tsx` wires.
+  `project-query.ts` holds the GraphQL strings, `project-items.ts` the item mapping and
+  `project-fields.ts` the field list; the contracts are in `shared/projects.ts`. On the client,
+  `use-project-query.tsx` is the fetch; `client/lib/project-field-values.ts`, `project-grouping.ts`
+  and `project-views.ts` are the pure logic; `project-view-tabs.tsx`, `project-view-notice.tsx`,
+  `project-item-list.tsx` (a `SectionList`), `project-group-header.tsx`, `project-item-row.tsx` and
+  `use-folded-groups.ts` are the pieces `project-board-view.tsx` wires.
 - The generic cache and rate-limit accounting: `server/cache/cache.ts` and
   `server/github/rate-limit.ts`; every feature-specific cache instance (`boardCache`,
   `detailsCache`, `labelsCache`, `projectIndexCache`, …) lives beside the handler that owns it.
@@ -189,15 +191,46 @@ items whose `itemId` came back. Things that are easy to get wrong:
   more is the safe way to be wrong. The same holds for a view with no filter.
 - **Views run beside the item pages, never after them, and never throw:** a failure becomes
   `viewsError` and the project still loads. An answer with a *transient* failure (the views call, a
-  call for a filter, a lost page of matches) stays out of `projectCache`, which is named `project-v2`
-  because the old shape had no `views` and no `itemId`; an error GitHub pinned on a filter is cached,
-  since it fails the same way every time and refetching the project would only cost.
+  call for a filter, a lost page of matches) stays out of `projectCache`, which is named `project-v3` and
+  bumped whenever the answer's shape changes (see the cache-suffix rule below); an error GitHub
+  pinned on a filter is cached, since it fails the same way every time and refetching the project
+  would only cost.
 - **The walks that follow a filter's first page run one after another within a chunk of filters**, so a
   project with many busy views does not start dozens of `gh` processes at once into GitHub's
   concurrency limit. `loadProjectViews` takes the GraphQL runner as a parameter (`gh` by default) so
   this orchestration is tested with a fake.
-- **Grouping, sorting and layouts are not reproduced.** A view chooses items; they are always listed
-  by Status.
+- **Grouping and sorting happen on the client**, per view, from flat items in the project's order, so
+  switching tabs never asks GitHub again. See "Projects: grouping and sorting" below.
+
+## Projects: grouping and sorting
+
+`client/lib/project-grouping.ts` turns a view's items into sections; `project-field-values.ts` reads
+a field's value off an item. The rules worth knowing:
+
+- **Built-in fields are read by `dataType` from the item's own properties, never by name.** The
+  owner can call the Milestone field anything. Only the project's own fields (single select,
+  iteration, number, date, text) come from `item.values[field.id]`. The item page asks `fieldValues`
+  for scalar types only: nested connections there cost about 17 times as much, and labels,
+  milestone, parent and assignees come from `content`.
+- **Group order is the field's own:** a single select by option order, an iteration by start date,
+  a milestone by due date (undated after) then title in numeric order (M2, M2b, M3, M10), a parent by
+  repository then number, text and repository alphabetically. GitHub does not document its order, so
+  these live in `sortRankOf`, and the empty group's position is the one constant
+  `EMPTY_GROUP_FIRST`. Do not encode a date as a digit-leading string: the numeric-aware compare
+  reads "02026…" as the number 2026.
+- **Sorting puts empty values last in both directions** and falls back to the project's own order,
+  so a sort is stable.
+- **Only listed field kinds are grouped by** (`GROUPABLE`: single select, iteration, number, date,
+  text, milestone, repository, parent, assignees, created/updated/closed). Anything else (labels,
+  reviewers, progress, linked PRs, title, and a kind this code has never heard of, like `ISSUE_TYPE`)
+  gives one list and a note, not an error; so does a field id the view names that the project no
+  longer has. An allowlist, because the complement would group every item of an unknown kind under a
+  single "No <field>" with no note.
+- **A board view is a list grouped by its column field** until there is a kanban layout, with a note.
+- **Any change to the project answer's shape bumps the `Cache` name suffix** (`project-v3` →
+  `project-v4`), because a cached entry of the old shape would parse as an empty project for up to
+  five minutes. The old file stays on disk, unread.
+- A `SectionList` must not sit inside a `ScrollView`, so the notices are its header.
 
 ## The cache module
 

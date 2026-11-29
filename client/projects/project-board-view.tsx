@@ -1,26 +1,30 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/react-native";
 import { useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
-import { columnsInView, selectView, viewItemCount, viewUrl } from "../lib/project-views";
+import { buildSections } from "../lib/project-grouping";
+import { githubUrlFor, itemsInView, selectView, viewItemCount } from "../lib/project-views";
 import { ProjectItemList } from "./project-item-list";
+import { rowFieldsOf } from "./project-item-row";
 import { ProjectViewNotice } from "./project-view-notice";
 import { ProjectViewTabs } from "./project-view-tabs";
 import type { ProjectsStyles } from "./projects.styles";
+import { useFoldedGroups } from "./use-folded-groups";
 import { useProjectQuery } from "./use-project-query";
 
 /**
  * One project rendered as its own board: its saved views as tabs (each runs
- * the view's own filter, applied by GitHub), and under the selected one the
- * items grouped by Status. Pages through every item (up to the server's cap,
+ * the view's own filter, applied by GitHub), and under the selected one its
+ * items. Pages through every item (up to the server's cap,
  * said so when it bites) and keeps the answer in the query cache, so
- * reopening a project is instant until Refresh or `STALE_AFTER_MS`. Grouping
- * and sorting are not the view's own yet; a view only chooses which items.
+ * reopening a project is instant until Refresh or `STALE_AFTER_MS`. Each tab
+ * is grouped, sorted and shown with the fields its view is saved with.
  */
 export function ProjectBoardView({
   theme,
   styles,
+  compact,
   owner,
   number,
   onOpenUrl,
@@ -28,6 +32,7 @@ export function ProjectBoardView({
 }: {
   theme: PluginSurfaceProps["theme"];
   styles: ProjectsStyles;
+  compact: boolean;
   owner: string;
   number: number;
   onOpenUrl: (url: string) => void;
@@ -42,29 +47,37 @@ export function ProjectBoardView({
   const views = detail?.views ?? [];
   const view = selectView(views, selectedId);
 
-  const columns = useMemo(
-    () => (detail === null ? [] : columnsInView(detail.columns, view).filter((c) => c.items.length > 0)),
+  const fields = detail?.fields ?? [];
+  const inView = useMemo(
+    () => (detail === null ? [] : itemsInView(detail.items, view)),
     [detail, view],
+  );
+  const { sections, notes } = useMemo(
+    () => buildSections(inView, fields, view),
+    [inView, fields, view],
+  );
+  const shown = useMemo(
+    () => (view === null ? [] : rowFieldsOf(view.visibleFieldIds, fields)),
+    [view, fields],
   );
   const counts = useMemo(() => {
     const byView = new Map<string, number>();
     if (detail !== null) {
-      for (const each of detail.views) byView.set(each.id, viewItemCount(detail.columns, each));
+      for (const each of detail.views) byView.set(each.id, viewItemCount(detail.items, each));
     }
     return byView;
   }, [detail]);
 
-  const shownTotal = useMemo(
-    () => (detail === null ? 0 : detail.columns.reduce((sum, column) => sum + column.items.length, 0)),
-    [detail],
+  const { collapsed, toggle } = useFoldedGroups(view === null ? "" : view.id);
+
+  // A bare #12 is enough unless the project mixes repositories.
+  const manyRepositories = useMemo(
+    () => new Set(inView.map((item) => item.repository)).size > 1,
+    [inView],
   );
-  const empty = columns.length === 0;
-  const githubUrl =
-    detail === null || detail.url === ""
-      ? ""
-      : view !== null
-        ? viewUrl(detail.url, view.number)
-        : detail.url;
+
+  const shownTotal = detail === null ? 0 : detail.items.length;
+  const githubUrl = githubUrlFor(detail === null ? "" : detail.url, view);
 
   return (
     <View style={styles.screen}>
@@ -116,26 +129,32 @@ export function ProjectBoardView({
             selectedId={view === null ? null : view.id}
             onSelect={setSelectedId}
           />
-          <ScrollView contentContainerStyle={styles.boardBody}>
-            <ProjectViewNotice
-              styles={styles}
-              view={view}
-              viewsError={detail === null ? null : detail.viewsError}
-              truncatedNote={
-                detail !== null && detail.truncated
-                  ? `Showing ${shownTotal} of ${detail.totalCount} items.`
-                  : null
-              }
-              onOpenOnGitHub={() => githubUrl !== "" && onOpenUrl(githubUrl)}
-            />
-            {empty ? (
-              <Text style={styles.emptyText}>
-                {shownTotal === 0 ? "This project has no items." : "Nothing in this view."}
-              </Text>
-            ) : (
-              <ProjectItemList theme={theme} styles={styles} columns={columns} onOpenUrl={onOpenUrl} />
-            )}
-          </ScrollView>
+          <ProjectItemList
+            theme={theme}
+            styles={styles}
+            compact={compact}
+            sections={sections}
+            shown={shown}
+            showRepository={manyRepositories}
+            collapsed={collapsed}
+            empty={shownTotal === 0 ? "This project has no items." : "Nothing in this view."}
+            onToggle={toggle}
+            onOpenUrl={onOpenUrl}
+            header={
+              <ProjectViewNotice
+                styles={styles}
+                view={view}
+                viewsError={detail === null ? null : detail.viewsError}
+                truncatedNote={
+                  detail !== null && detail.truncated
+                    ? `Showing ${shownTotal} of ${detail.totalCount} items.`
+                    : null
+                }
+                extraNotes={notes}
+                onOpenOnGitHub={() => githubUrl !== "" && onOpenUrl(githubUrl)}
+              />
+            }
+          />
         </>
       )}
     </View>

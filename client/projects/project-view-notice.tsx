@@ -15,6 +15,7 @@ export function ProjectViewNotice({
   view,
   viewsError,
   truncatedNote,
+  extraNotes,
   onOpenOnGitHub,
 }: {
   styles: ProjectsStyles;
@@ -22,11 +23,14 @@ export function ProjectViewNotice({
   viewsError: string | null;
   /** "Showing N of M items." when the whole project was not fetched, else null. */
   truncatedNote: string | null;
+  /** What the grouping and sort could not reproduce, said once each. */
+  extraNotes: readonly string[];
   onOpenOnGitHub: () => void;
 }) {
   const notes: string[] = [];
   if (viewsError !== null) notes.push(`Saved views could not be loaded: ${viewsError}`);
   if (truncatedNote !== null) notes.push(truncatedNote);
+  notes.push(...extraNotes);
   if (view !== null) {
     if (view.filterError !== null) {
       notes.push(`This view's filter could not be applied, so every item is shown. ${view.filterError}`);

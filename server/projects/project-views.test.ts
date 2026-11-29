@@ -2,7 +2,17 @@ import { describe, expect, it } from "vitest";
 import type { GraphqlError } from "../github/graphql";
 import { loadProjectViews, planMembership, readMembership, toProjectView, toRawViews, type RunGraphql } from "./project-views";
 
-const raw = (id: string, filter: string, layout = "TABLE_LAYOUT") => ({ id, number: 1, name: id, layout, filter });
+const raw = (id: string, filter: string, layout = "TABLE_LAYOUT") => ({
+  id,
+  number: 1,
+  name: id,
+  layout,
+  filter,
+  groupByFieldIds: [],
+  columnFieldIds: [],
+  sortBy: [],
+  visibleFieldIds: [],
+});
 
 describe("toRawViews", () => {
   it("keeps GitHub's order and an unknown layout string as it is", () => {
@@ -15,6 +25,39 @@ describe("toRawViews", () => {
     });
     expect(views.map((view) => view.id)).toEqual(["b", "a"]);
     expect(views[0]?.layout).toBe("SOMETHING_NEW");
+  });
+});
+
+describe("toRawViews view settings", () => {
+  it("reads group, column, sort and visible field ids in order; an unknown direction is ASC", () => {
+    const [view] = toRawViews({
+      nodes: [
+        {
+          id: "v",
+          number: 1,
+          name: "V",
+          layout: "BOARD_LAYOUT",
+          filter: "",
+          groupByFields: { nodes: [{ id: "F_ms" }] },
+          verticalGroupByFields: { nodes: [{ id: "F_status" }] },
+          sortByFields: {
+            nodes: [
+              { direction: "DESC", field: { id: "F_ms" } },
+              { direction: "SIDEWAYS", field: { id: "F_status" } },
+              { direction: "ASC", field: {} },
+            ],
+          },
+          fields: { nodes: [{ id: "F_title" }, { id: "F_labels" }, {}] },
+        },
+      ],
+    });
+    expect(view?.groupByFieldIds).toEqual(["F_ms"]);
+    expect(view?.columnFieldIds).toEqual(["F_status"]);
+    expect(view?.sortBy).toEqual([
+      { fieldId: "F_ms", direction: "DESC" },
+      { fieldId: "F_status", direction: "ASC" },
+    ]);
+    expect(view?.visibleFieldIds).toEqual(["F_title", "F_labels"]);
   });
 });
 
@@ -149,6 +192,6 @@ describe("loadProjectViews", () => {
     const run: RunGraphql = async () => {
       throw new Error("no scope");
     };
-    expect(await loadProjectViews("noe", 3, run)).toEqual({ views: [], error: "no scope", interrupted: true });
+    expect(await loadProjectViews("noe", 3, run)).toEqual({ views: [], fields: [], error: "no scope", interrupted: true });
   });
 });

@@ -1,31 +1,10 @@
-import type { ProjectItem } from "../../shared/projects";
-import { labelNodeNames } from "../board/item";
+import type { ProjectCustomValue, ProjectItem } from "../../shared/projects";
+import { nodesOf } from "../github/graphql";
 
-/** The union `content` resolves to; `__typename` is what tells the three apart. */
-export interface GhProjectContentNode {
-  __typename?: unknown;
-  id?: unknown;
-  number?: unknown;
-  title?: unknown;
-  url?: unknown;
-  state?: unknown;
-  isDraft?: unknown;
-  repository?: { nameWithOwner?: unknown };
-  author?: { login?: unknown };
-  labels?: { nodes?: unknown };
-  updatedAt?: unknown;
-}
-
-export interface GhProjectItemNode {
-  id?: unknown;
-  fieldValueByName?: { name?: unknown } | null;
-  content?: GhProjectContentNode | null;
-}
-
+/** The project node as the page query answers it: header fields and one page of items. */
 export interface GhProjectV2Node {
   title?: unknown;
   url?: unknown;
-  field?: { options?: unknown } | null;
   items?: {
     totalCount?: unknown;
     pageInfo?: { hasNextPage?: unknown; endCursor?: unknown };
@@ -33,24 +12,77 @@ export interface GhProjectV2Node {
   };
 }
 
-/** The Status field's option order, when GitHub could resolve it at all. */
-export function statusOptionNamesOf(field: GhProjectV2Node["field"]): string[] {
-  const options = field?.options;
-  if (!Array.isArray(options)) return [];
-  const names: string[] = [];
-  for (const raw of options) {
-    if (typeof raw !== "object" || raw === null) continue;
-    const option = raw as { name?: unknown };
-    if (typeof option.name === "string") names.push(option.name);
+type Node = Record<string, unknown>;
+
+/** A GraphQL object, or null; every field read from it is narrowed by `typeof` where it is used. */
+export function asNode(value: unknown): Node | null {
+  return typeof value === "object" && value !== null ? (value as Node) : null;
+}
+
+function text(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+/** The values of `field` over a connection's nodes, skipping any that are not strings. */
+function stringsOf(connection: unknown, field: string): string[] {
+  const out: string[] = [];
+  for (const raw of nodesOf(connection)) {
+    const value = text(asNode(raw)?.[field]);
+    if (value !== null) out.push(value);
   }
-  return names;
+  return out;
+}
+
+function labelsOf(connection: unknown): ProjectItem["labels"] {
+  const out: ProjectItem["labels"] = [];
+  for (const raw of nodesOf(connection)) {
+    const label = asNode(raw);
+    const name = text(label?.name);
+    if (name !== null) out.push({ name, color: text(label?.color) ?? "" });
+  }
+  return out;
+}
+
+/** A review request names a user (`login`) or a team (`name`); either is a reviewer. */
+function reviewersOf(connection: unknown): string[] {
+  const out: string[] = [];
+  for (const raw of nodesOf(connection)) {
+    const reviewer = asNode(asNode(raw)?.requestedReviewer);
+    const name = text(reviewer?.login) ?? text(reviewer?.name);
+    if (name !== null) out.push(name);
+  }
+  return out;
+}
+
+function milestoneOf(value: unknown): ProjectItem["milestone"] {
+  const node = asNode(value);
+  const id = text(node?.id);
+  if (node === null || id === null) return null;
+  return { id, title: text(node.title) ?? "", dueOn: text(node.dueOn) };
+}
+
+function parentOf(value: unknown): ProjectItem["parent"] {
+  const node = asNode(value);
+  const id = text(node?.id);
+  if (node === null || id === null || typeof node.number !== "number") return null;
+  return {
+    id,
+    number: node.number,
+    title: text(node.title) ?? "",
+    url: text(node.url) ?? "",
+    repository: text(asNode(node.repository)?.nameWithOwner) ?? "",
+  };
+}
+
+/** Sub-issue progress; an issue with no sub-issues has none, not 0 of 0. */
+function subIssuesOf(value: unknown): ProjectItem["subIssues"] {
+  const node = asNode(value);
+  if (typeof node?.total !== "number" || typeof node.completed !== "number") return null;
+  return node.total > 0 ? { total: node.total, completed: node.completed } : null;
 }
 
 /** Pull requests carry `isDraft`; a draft note has no open/closed state at all. */
-function projectItemStateOf(
-  kind: ProjectItem["kind"],
-  node: GhProjectContentNode,
-): ProjectItem["state"] {
+function stateOf(kind: ProjectItem["kind"], node: Node): ProjectItem["state"] {
   if (kind === "draft") return null;
   if (kind === "pull-request" && node.isDraft === true) return "draft";
   if (node.state === "OPEN") return "open";
@@ -59,69 +91,91 @@ function projectItemStateOf(
   return null;
 }
 
-function toProjectItem(node: GhProjectContentNode, itemId: string): ProjectItem | null {
-  const kind: ProjectItem["kind"] | null =
-    node.__typename === "Issue"
-      ? "issue"
-      : node.__typename === "PullRequest"
-        ? "pull-request"
-        : node.__typename === "DraftIssue"
-          ? "draft"
-          : null;
-  if (kind === null) return null;
+function kindOf(typename: unknown): ProjectItem["kind"] | null {
+  if (typename === "Issue") return "issue";
+  if (typename === "PullRequest") return "pull-request";
+  if (typename === "DraftIssue") return "draft";
+  return null;
+}
 
+function customValueOf(node: Node): ProjectCustomValue | null {
+  const optionId = text(node.optionId);
+  if (optionId !== null) return { kind: "single-select", optionId, name: text(node.name) ?? "" };
+  const iterationId = text(node.iterationId);
+  if (iterationId !== null) {
+    return {
+      kind: "iteration",
+      iterationId,
+      title: text(node.title) ?? "",
+      startDate: text(node.startDate) ?? "",
+    };
+  }
+  if (typeof node.number === "number") return { kind: "number", number: node.number };
+  const date = text(node.date);
+  if (date !== null) return { kind: "date", date };
+  const body = text(node.text);
+  return body === null ? null : { kind: "text", text: body };
+}
+
+/**
+ * The project's own fields on an item, keyed by field id. A node with no
+ * field id, or a type this does not read (a multi-select, say), is dropped:
+ * the item then simply has no value for that field.
+ */
+export function customValuesOf(fieldValues: unknown): Record<string, ProjectCustomValue> {
+  const values: Record<string, ProjectCustomValue> = {};
+  for (const raw of nodesOf(fieldValues)) {
+    const node = asNode(raw);
+    const fieldId = text(asNode(node?.field)?.id);
+    if (node === null || fieldId === null) continue;
+    const value = customValueOf(node);
+    if (value !== null) values[fieldId] = value;
+  }
+  return values;
+}
+
+function toProjectItem(row: Node, content: Node): ProjectItem | null {
+  const kind = kindOf(content.__typename);
+  if (kind === null) return null;
+  const real = kind !== "draft";
+  const linked = asNode(content.closedByPullRequestsReferences)?.totalCount;
   return {
-    id: typeof node.id === "string" ? node.id : "",
-    itemId,
+    id: text(content.id) ?? "",
+    itemId: text(row.id) ?? "",
     kind,
-    title: typeof node.title === "string" ? node.title : "",
-    url: kind !== "draft" && typeof node.url === "string" ? node.url : null,
-    repository:
-      kind !== "draft" && typeof node.repository?.nameWithOwner === "string"
-        ? node.repository.nameWithOwner
-        : null,
-    number: kind !== "draft" && typeof node.number === "number" ? node.number : null,
-    state: projectItemStateOf(kind, node),
-    author: typeof node.author?.login === "string" ? node.author.login : null,
-    labels: labelNodeNames(node.labels?.nodes),
-    updatedAt: typeof node.updatedAt === "string" ? node.updatedAt : "",
+    title: text(content.title) ?? "",
+    url: real ? text(content.url) : null,
+    repository: real ? text(asNode(content.repository)?.nameWithOwner) : null,
+    number: real && typeof content.number === "number" ? content.number : null,
+    state: stateOf(kind, content),
+    author: text(asNode(content.author)?.login),
+    labels: labelsOf(content.labels),
+    assignees: stringsOf(content.assignees, "login"),
+    reviewers: reviewersOf(content.reviewRequests),
+    milestone: milestoneOf(content.milestone),
+    parent: parentOf(content.parent),
+    subIssues: subIssuesOf(content.subIssuesSummary),
+    linkedPullRequests: typeof linked === "number" ? linked : 0,
+    createdAt: text(content.createdAt) ?? "",
+    updatedAt: text(content.updatedAt) ?? "",
+    closedAt: text(content.closedAt),
+    values: customValuesOf(row.fieldValues),
   };
 }
 
 /**
- * Groups a project's items by its Status field, in the field's own option
- * order when it could be read at all — a project without a Status field, or
- * one `fieldValueByName` failed to resolve, still groups by whatever name (or
- * lack of one) each item actually carries; only the *order* falls back to
- * insertion order, with the no-status group always last regardless.
+ * The raw item nodes as `ProjectItem`s, in the order GitHub gave them (the
+ * project's own order). An item whose content the token cannot see (null) or
+ * that is not an issue, pull request or draft is skipped.
  */
-export function groupProjectItems(
-  order: readonly string[],
-  rows: readonly unknown[],
-): Array<{ name: string; items: ProjectItem[] }> {
-  const groups = new Map<string, ProjectItem[]>();
-  for (const raw of rows) {
-    if (typeof raw !== "object" || raw === null) continue;
-    const row = raw as GhProjectItemNode;
-    if (typeof row.content !== "object" || row.content === null) continue;
-    const item = toProjectItem(row.content, typeof row.id === "string" ? row.id : "");
-    if (item === null) continue;
-    const statusName = typeof row.fieldValueByName?.name === "string" ? row.fieldValueByName.name : "";
-    const bucket = groups.get(statusName);
-    if (bucket === undefined) groups.set(statusName, [item]);
-    else bucket.push(item);
+export function toProjectItems(nodes: readonly unknown[]): ProjectItem[] {
+  const items: ProjectItem[] = [];
+  for (const raw of nodes) {
+    const row = asNode(raw);
+    const content = asNode(row?.content);
+    if (row === null || content === null) continue;
+    const item = toProjectItem(row, content);
+    if (item !== null) items.push(item);
   }
-
-  const names = [...groups.keys()].sort((a, b) => {
-    if (a === "") return 1;
-    if (b === "") return -1;
-    const orderA = order.indexOf(a);
-    const orderB = order.indexOf(b);
-    if (orderA === -1 && orderB === -1) return 0;
-    if (orderA === -1) return 1;
-    if (orderB === -1) return -1;
-    return orderA - orderB;
-  });
-
-  return names.map((name) => ({ name, items: groups.get(name) ?? [] }));
+  return items;
 }

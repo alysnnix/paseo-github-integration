@@ -1,13 +1,14 @@
-import type { ProjectView } from "../../shared/projects";
+import type { ProjectField, ProjectView } from "../../shared/projects";
 import { ghGraphqlRaw, nodesOf, type GraphqlError, type GraphqlResult } from "../github/graphql";
 import { collectPages, MAX_PROJECT_ITEMS, type Page } from "./paginate";
 import {
   membershipAlias,
   membershipArgs,
-  PROJECT_VIEWS_QUERY,
+  PROJECT_SCHEMA_QUERY,
   projectNodeOf,
   type OwnerAlias,
 } from "./project-query";
+import { idOf, toProjectFields } from "./project-fields";
 
 /** One filter per alias, and one alias per filter: more than this goes in a second call. */
 const FILTERS_PER_CALL = 10;
@@ -19,6 +20,10 @@ export interface RawView {
   name: string;
   layout: string;
   filter: string;
+  groupByFieldIds: string[];
+  columnFieldIds: string[];
+  sortBy: ProjectView["sortBy"];
+  visibleFieldIds: string[];
 }
 
 /** One call to GitHub's GraphQL: `gh` in production, a fake in tests. */
@@ -35,13 +40,35 @@ export type Membership =
   | { ids: string[]; truncated: boolean; interrupted: boolean }
   | { error: string; transient: boolean };
 
+/** The ids of the fields in a `{ nodes: [{ id }] }` connection, in order. */
+function fieldIdsOf(connection: unknown): string[] {
+  const ids: string[] = [];
+  for (const raw of nodesOf(connection)) {
+    const id = idOf(raw);
+    if (id !== null) ids.push(id);
+  }
+  return ids;
+}
+
+/** The sort keys of a view; a direction GitHub adds later is read as ascending. */
+function sortOf(connection: unknown): ProjectView["sortBy"] {
+  const sort: ProjectView["sortBy"] = [];
+  for (const raw of nodesOf(connection)) {
+    const node = raw as { direction?: unknown; field?: unknown } | null;
+    const fieldId = idOf(node?.field);
+    if (fieldId !== null) sort.push({ fieldId, direction: node?.direction === "DESC" ? "DESC" : "ASC" });
+  }
+  return sort;
+}
+
 /** The views connection, in GitHub's own tab order; a node missing its id or number is dropped. */
 export function toRawViews(connection: unknown): RawView[] {
   const views: RawView[] = [];
   for (const raw of nodesOf(connection)) {
     if (typeof raw !== "object" || raw === null) continue;
     // A GraphQL node: each field is narrowed by `typeof` below.
-    const { id, number, name, layout, filter } = raw as Record<string, unknown>;
+    const view = raw as Record<string, unknown>;
+    const { id, number, name, layout, filter } = view;
     if (typeof id !== "string" || typeof number !== "number") continue;
     views.push({
       id,
@@ -49,6 +76,10 @@ export function toRawViews(connection: unknown): RawView[] {
       name: typeof name === "string" ? name : "",
       layout: typeof layout === "string" ? layout : "",
       filter: typeof filter === "string" ? filter : "",
+      groupByFieldIds: fieldIdsOf(view.groupByFields),
+      columnFieldIds: fieldIdsOf(view.verticalGroupByFields),
+      sortBy: sortOf(view.sortByFields),
+      visibleFieldIds: fieldIdsOf(view.fields),
     });
   }
   return views;
@@ -230,11 +261,13 @@ export async function loadProjectViews(
   owner: string,
   number: number,
   run: RunGraphql = ghGraphqlRaw,
-): Promise<{ views: ProjectView[]; error: string | null; interrupted: boolean }> {
+): Promise<{ views: ProjectView[]; fields: ProjectField[]; error: string | null; interrupted: boolean }> {
   try {
-    const result = await run(["api", "graphql", "-f", `query=${PROJECT_VIEWS_QUERY}`, "-f", `owner=${owner}`, "-F", `number=${number}`]);
+    const result = await run(["api", "graphql", "-f", `query=${PROJECT_SCHEMA_QUERY}`, "-f", `owner=${owner}`, "-F", `number=${number}`]);
     const { node } = projectNodeOf(result, owner, number);
-    const raws = toRawViews((node as { views?: unknown }).views);
+    const schema = node as { views?: unknown; fields?: unknown };
+    const fields = toProjectFields(schema.fields);
+    const raws = toRawViews(schema.views);
     const { filters, aliasOf } = planMembership(raws);
     const answers = await memberships(run, owner, number, filters);
 
@@ -243,8 +276,8 @@ export async function loadProjectViews(
       return toProjectView(raw, slot === undefined ? null : (answers[slot] ?? null));
     });
     const interrupted = answers.some((answer) => ("ids" in answer ? answer.interrupted : answer.transient));
-    return { views, error: null, interrupted };
+    return { views, fields, error: null, interrupted };
   } catch (error) {
-    return { views: [], error: messageOf(error), interrupted: true };
+    return { views: [], fields: [], error: messageOf(error), interrupted: true };
   }
 }

@@ -1,58 +1,25 @@
 import { describe, expect, it } from "vitest";
-import type { ProjectItem, ProjectView } from "../../shared/projects";
-import { columnsInView, layoutNote, selectView, viewItemCount, viewUrl } from "./project-views";
+import { makeItem, makeView } from "./project-test-fixtures";
+import { itemsInView, layoutNote, selectView, viewItemCount, viewUrl } from "./project-views";
 
-const item = (itemId: string): ProjectItem => ({
-  id: `I_${itemId}`,
-  itemId,
-  kind: "issue",
-  title: itemId,
-  url: null,
-  repository: null,
-  number: null,
-  state: "open",
-  author: null,
-  labels: [],
-  updatedAt: "",
-});
+const items = [makeItem("a"), makeItem("b"), makeItem("c")];
 
-const view = (id: string, itemIds: string[] | null): ProjectView => ({
-  id,
-  number: 1,
-  name: id,
-  layout: "TABLE_LAYOUT",
-  filter: itemIds === null ? "" : "is:open",
-  itemIds,
-  filterError: null,
-  matchesTruncated: false,
-});
-
-const columns = [
-  { name: "Backlog", items: [item("a"), item("b")] },
-  { name: "Done", items: [item("c")] },
-];
-
-describe("columnsInView", () => {
-  it("keeps matched items in column order and drops columns the filter emptied", () => {
-    const result = columnsInView(columns, view("v", ["b", "z"]));
-    expect(result.map((column) => [column.name, column.items.map((i) => i.itemId)])).toEqual([["Backlog", ["b"]]]);
+describe("itemsInView", () => {
+  it("keeps the matched items in the project's order and ignores ids never loaded", () => {
+    const view = makeView("v", { filter: "is:open", itemIds: ["c", "a", "never-fetched"] });
+    expect(itemsInView(items, view).map((item) => item.itemId)).toEqual(["a", "c"]);
+    expect(viewItemCount(items, view)).toBe(2);
   });
 
-  it("shows every item when the view has no ids", () => {
-    expect(columnsInView(columns, view("v", null))).toHaveLength(2);
-    expect(columnsInView(columns, null)).toHaveLength(2);
-  });
-});
-
-describe("viewItemCount", () => {
-  it("ignores ids of items that were never loaded", () => {
-    expect(viewItemCount(columns, view("v", ["a", "c", "never-fetched"]))).toBe(2);
-    expect(viewItemCount(columns, view("v", null))).toBe(3);
+  it("shows every item when the view has no ids (no filter, or one that could not run)", () => {
+    expect(itemsInView(items, makeView("v"))).toHaveLength(3);
+    expect(itemsInView(items, null)).toHaveLength(3);
+    expect(viewItemCount(items, makeView("v"))).toBe(3);
   });
 });
 
 describe("selectView", () => {
-  const views = [view("one", null), view("two", null)];
+  const views = [makeView("one"), makeView("two")];
   it("returns the picked view, else the first, else null", () => {
     expect(selectView(views, "two")?.id).toBe("two");
     expect(selectView(views, "gone")?.id).toBe("one");

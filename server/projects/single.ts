@@ -3,7 +3,7 @@ import type { loadProject } from "../../shared/projects";
 import { ghGraphqlRaw, nodesOf } from "../github/graphql";
 import { Cache } from "../cache/cache";
 import { collectPages, type Page } from "./paginate";
-import { groupProjectItems, statusOptionNamesOf, type GhProjectV2Node } from "./project-items";
+import { toProjectItems, type GhProjectV2Node } from "./project-items";
 import { PROJECT_PAGE_QUERY, projectNodeOf } from "./project-query";
 import { loadProjectViews } from "./project-views";
 
@@ -12,11 +12,11 @@ const PROJECT_TTL_MS = 5 * 60_000;
 type LoadProjectResult = z.input<typeof loadProject.output>;
 
 /**
- * Named `project-v2` because the answer grew `views` and every item grew an
- * `itemId`: an entry the old `project` cache wrote has neither, and serving it
- * would show every filtered tab empty until it aged out.
+ * Named `project-v3`, and bumped whenever the answer's shape changes: `v2` grouped the
+ * items into `columns`, and serving that entry to this code would show an empty project
+ * until it aged out. The old files are left on disk, unread.
  */
-const projectCache = new Cache<LoadProjectResult>("project-v2");
+const projectCache = new Cache<LoadProjectResult>("project-v3");
 
 /** One `gh` call: the project's header fields and one page of its items. */
 async function fetchProjectPage(
@@ -83,7 +83,8 @@ export async function loadProjectHandler({
         url: typeof project.url === "string" ? project.url : "",
         totalCount: collected.totalCount,
         truncated: collected.truncated,
-        columns: groupProjectItems(statusOptionNamesOf(project.field), collected.nodes),
+        items: toProjectItems(collected.nodes),
+        fields: views.fields,
         views: views.views,
         viewsError: views.error,
       };

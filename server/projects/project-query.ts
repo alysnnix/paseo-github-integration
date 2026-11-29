@@ -2,61 +2,62 @@ import type { GraphqlResult } from "../github/graphql";
 import type { GhProjectV2Node } from "./project-items";
 import { needsProjectScope, PROJECT_SCOPE_MESSAGE } from "./scope";
 
-/** The Status field's own single-select name, read by `fieldValueByName` and `field`. */
-const STATUS_FIELD_NAME = "Status";
-
 /** Which owner kind answered: the query asks both because it cannot know which one `owner` is. */
 export type OwnerAlias = "asUser" | "asOrg";
+
+/** What the issue and the pull request share. */
+const CONTENT_CORE = `id number title url state createdAt updatedAt closedAt
+          repository { nameWithOwner }
+          author { login }
+          labels(first: 20) { nodes { name color } }
+          assignees(first: 10) { nodes { login } }
+          milestone { id title dueOn }`;
 
 /**
  * One page of items plus the header fields. Item nodes carry their own `id`
  * (the project-item id a view's filter answers with) beside the content's.
+ * Custom field values ask for scalar types only: the nested connections a
+ * full `fieldValues` selection pulls in cost about 17 times as much, and the
+ * built-in fields (labels, milestone, parent, …) come from `content` anyway.
  */
 export const PROJECT_PAGE_QUERY = `fragment ProjectFields on ProjectV2 {
   title
   url
-  field(name: "${STATUS_FIELD_NAME}") {
-    ... on ProjectV2SingleSelectField {
-      options { name }
-    }
-  }
   items(first: 100, after: $after) {
     totalCount
     pageInfo { hasNextPage endCursor }
     nodes {
       id
-      fieldValueByName(name: "${STATUS_FIELD_NAME}") {
-        ... on ProjectV2ItemFieldSingleSelectValue { name }
+      fieldValues(first: 50) {
+        nodes {
+          ... on ProjectV2ItemFieldSingleSelectValue { optionId name field { ... on ProjectV2FieldCommon { id } } }
+          ... on ProjectV2ItemFieldIterationValue { iterationId title startDate field { ... on ProjectV2FieldCommon { id } } }
+          ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2FieldCommon { id } } }
+          ... on ProjectV2ItemFieldDateValue { date field { ... on ProjectV2FieldCommon { id } } }
+          ... on ProjectV2ItemFieldTextValue { text field { ... on ProjectV2FieldCommon { id } } }
+        }
       }
       content {
         __typename
         ... on Issue {
-          id
-          number
-          title
-          url
-          state
-          repository { nameWithOwner }
-          author { login }
-          labels(first: 20) { nodes { name } }
-          updatedAt
+          ${CONTENT_CORE}
+          parent { id number title url repository { nameWithOwner } }
+          subIssuesSummary { total completed }
+          closedByPullRequestsReferences(first: 1) { totalCount }
         }
         ... on PullRequest {
-          id
-          number
-          title
-          url
-          state
+          ${CONTENT_CORE}
           isDraft
-          repository { nameWithOwner }
-          author { login }
-          labels(first: 20) { nodes { name } }
-          updatedAt
+          reviewRequests(first: 10) {
+            nodes { requestedReviewer { ... on User { login } ... on Team { name } } }
+          }
         }
         ... on DraftIssue {
           id
           title
+          createdAt
           updatedAt
+          assignees(first: 10) { nodes { login } }
         }
       }
     }
@@ -68,14 +69,34 @@ query($owner: String!, $number: Int!, $after: String) {
   asOrg: organization(login: $owner) { projectV2(number: $number) { ...ProjectFields } }
 }`;
 
-/** A project's saved views: name, layout, filter. Cheap, and independent of the item pages. */
-export const PROJECT_VIEWS_QUERY = `fragment ViewFields on ProjectV2 {
-  views(first: 50) { nodes { id number name layout filter } }
+const FIELD_ID = "... on ProjectV2FieldCommon { id }";
+
+/**
+ * A project's fields and saved views: each view's layout, filter, grouping,
+ * sort and visible fields, as field ids. Cheap, and independent of the item
+ * pages.
+ */
+export const PROJECT_SCHEMA_QUERY = `fragment SchemaFields on ProjectV2 {
+  fields(first: 50) {
+    nodes {
+      ... on ProjectV2FieldCommon { id name dataType }
+      ... on ProjectV2SingleSelectField { options { id name color } }
+    }
+  }
+  views(first: 50) {
+    nodes {
+      id number name layout filter
+      fields(first: 50) { nodes { ${FIELD_ID} } }
+      groupByFields(first: 5) { nodes { ${FIELD_ID} } }
+      verticalGroupByFields(first: 5) { nodes { ${FIELD_ID} } }
+      sortByFields(first: 5) { nodes { direction field { ${FIELD_ID} } } }
+    }
+  }
 }
 
 query($owner: String!, $number: Int!) {
-  asUser: user(login: $owner) { projectV2(number: $number) { ...ViewFields } }
-  asOrg: organization(login: $owner) { projectV2(number: $number) { ...ViewFields } }
+  asUser: user(login: $owner) { projectV2(number: $number) { ...SchemaFields } }
+  asOrg: organization(login: $owner) { projectV2(number: $number) { ...SchemaFields } }
 }`;
 
 /** Ids only: a filter's answer is membership, and the items are already fetched. */

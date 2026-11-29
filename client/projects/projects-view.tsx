@@ -43,6 +43,7 @@ export function ProjectsView(props: {
       <ProjectBoardView
         theme={theme}
         styles={styles}
+        compact={layout.compact}
         owner={target.owner}
         number={target.number}
         onOpenUrl={onOpenUrl}

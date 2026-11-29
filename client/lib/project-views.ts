@@ -1,11 +1,5 @@
 import type { ProjectItem, ProjectView } from "../../shared/projects";
 
-/** One Status column of a project's items, as `board.project` answers with it. */
-export interface ProjectColumn {
-  name: string;
-  items: readonly ProjectItem[];
-}
-
 /**
  * The view to show: the one the user picked, else the first, as GitHub opens
  * a project. `null` only when the project has no views at all. A picked id
@@ -20,20 +14,14 @@ export function selectView(
 }
 
 /**
- * The columns restricted to what the view's filter let through, in the
- * columns' own order, with any column the filter emptied dropped. A view with
- * no `itemIds` (no filter, or one that could not run) passes everything:
+ * The items the view's filter let through, in the project's order. A view
+ * with no `itemIds` (no filter, or one that could not run) passes everything:
  * showing more is the safe way to be wrong.
  */
-export function columnsInView(
-  columns: readonly ProjectColumn[],
-  view: ProjectView | null,
-): ProjectColumn[] {
-  if (view === null || view.itemIds === null) return [...columns];
+export function itemsInView(items: readonly ProjectItem[], view: ProjectView | null): ProjectItem[] {
+  if (view === null || view.itemIds === null) return [...items];
   const wanted = new Set(view.itemIds);
-  return columns
-    .map((column) => ({ name: column.name, items: column.items.filter((item) => wanted.has(item.itemId)) }))
-    .filter((column) => column.items.length > 0);
+  return items.filter((item) => wanted.has(item.itemId));
 }
 
 /**
@@ -41,8 +29,8 @@ export function columnsInView(
  * that were never fetched (a redacted item, one past the cap) do not count,
  * so the tab's number is what the list will actually hold.
  */
-export function viewItemCount(columns: readonly ProjectColumn[], view: ProjectView | null): number {
-  return columnsInView(columns, view).reduce((sum, column) => sum + column.items.length, 0);
+export function viewItemCount(items: readonly ProjectItem[], view: ProjectView | null): number {
+  return itemsInView(items, view).length;
 }
 
 /** The view's own page on GitHub: the project's URL plus `/views/<number>`. */
@@ -50,10 +38,16 @@ export function viewUrl(projectUrl: string, viewNumber: number): string {
   return `${projectUrl.replace(/\/+$/, "")}/views/${viewNumber}`;
 }
 
+/** Where "Open on GitHub" goes: the selected view's page, else the project's; empty before it loads. */
+export function githubUrlFor(projectUrl: string, view: ProjectView | null): string {
+  if (projectUrl === "") return "";
+  return view === null ? projectUrl : viewUrl(projectUrl, view.number);
+}
+
 /**
- * Why this view is not drawn as GitHub draws it, or `null` when it is. A
- * board and a table both render as the grouped list (grouping and sorting are
- * not reproduced yet); a roadmap or a layout GitHub adds later cannot be.
+ * Why this view is not drawn as GitHub draws it, or `null` when it is a table
+ * or a board (a board's own note comes from the grouping, which knows its
+ * column field). A roadmap or a layout GitHub adds later cannot be drawn.
  */
 export function layoutNote(layout: string): string | null {
   if (layout === "BOARD_LAYOUT" || layout === "TABLE_LAYOUT") return null;

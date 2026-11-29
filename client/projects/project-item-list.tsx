@@ -1,72 +1,112 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/react-native";
-import { Pressable, Text, View } from "react-native";
+import type { ReactElement } from "react";
+import { SectionList, Text, View } from "react-native";
 
-import type { ProjectItem } from "../../shared/projects";
-import type { ProjectColumn } from "../lib/project-views";
+import type { ProjectField, ProjectItem } from "../../shared/projects";
+import type { Section } from "../lib/project-grouping";
+import { ProjectGroupHeader } from "./project-group-header";
+import { columnWidthOf, MAX_WIDE_FIELDS, ProjectItemRow } from "./project-item-row";
 import type { ProjectsStyles } from "./projects.styles";
 
-type ThemeColors = PluginSurfaceProps["theme"]["colors"];
+/** How many rows render before the first scroll; the list is virtualised past that. */
+const INITIAL_ROWS = 30;
 
-/**
- * One item's leading glyph and colour, by what it is and where it stands.
- * `merged` borrows the accent colour rather than inventing a purple the theme
- * does not expose: the six status/accent tokens are what a plugin gets.
- */
-function itemGlyph(item: ProjectItem, colors: ThemeColors): { name: string; color: string } {
-  if (item.kind === "draft") return { name: "FileText", color: colors.foregroundMuted };
-  if (item.kind === "pull-request") {
-    if (item.state === "merged") return { name: "GitMerge", color: colors.accent };
-    if (item.state === "closed") return { name: "GitPullRequestClosed", color: colors.statusDanger };
-    if (item.state === "draft") return { name: "GitPullRequestDraft", color: colors.foregroundMuted };
-    return { name: "GitPullRequest", color: colors.statusSuccess };
-  }
-  if (item.state === "closed") return { name: "CircleSlash", color: colors.statusDanger };
-  return { name: "CircleDot", color: colors.statusSuccess };
+/** What each section carries beside its rows, for the header. */
+interface SectionMeta {
+  key: string;
+  label: string;
+  count: number;
 }
 
-/** The items grouped by their Status column, one titled group each. */
+/**
+ * The view's sections as one virtualised list, so a project of a thousand
+ * items scrolls like a short one. A collapsed section keeps its header and
+ * hands the list no rows. A view with no grouping is one section with no
+ * label, whose header draws nothing. The notices go in as the list's header,
+ * because a virtualised list must not sit inside a `ScrollView`.
+ */
 export function ProjectItemList({
   theme,
   styles,
-  columns,
+  compact,
+  sections,
+  shown,
+  showRepository,
+  collapsed,
+  header,
+  empty,
+  onToggle,
   onOpenUrl,
 }: {
   theme: PluginSurfaceProps["theme"];
   styles: ProjectsStyles;
-  columns: readonly ProjectColumn[];
+  compact: boolean;
+  sections: readonly Section[];
+  /** The fields to show beside each title, in the view's order. */
+  shown: readonly ProjectField[];
+  showRepository: boolean;
+  collapsed: ReadonlySet<string>;
+  header: ReactElement | null;
+  empty: string;
+  onToggle: (key: string) => void;
   onOpenUrl: (url: string) => void;
 }) {
+  const data = sections.map((section) => ({
+    key: section.key,
+    label: section.label,
+    count: section.items.length,
+    data: collapsed.has(section.key) ? [] : section.items,
+  }));
+  const columns =
+    !compact && shown.length > 0 ? (
+      <View style={styles.columnHeader} accessibilityRole="header">
+        <View style={styles.columnHeaderTitle} />
+        {shown.slice(0, MAX_WIDE_FIELDS).map((field) => (
+          <Text key={field.id} style={[styles.columnHeaderCell, { width: columnWidthOf(field) }]} numberOfLines={1}>
+            {field.name}
+          </Text>
+        ))}
+      </View>
+    ) : null;
+
   return (
-    <>
-      {columns.map((column) => (
-        <View key={column.name === "" ? "\0no-status" : column.name} style={styles.group}>
-          <Text style={styles.groupTitle}>{column.name === "" ? "No status" : column.name}</Text>
-          {column.items.map((item, index) => {
-            const glyph = itemGlyph(item, theme.colors);
-            const url = item.url;
-            return (
-              <Pressable
-                key={item.itemId}
-                style={index > 0 ? [styles.itemRow, styles.itemRowSpaced] : styles.itemRow}
-                accessibilityRole={url !== null ? "link" : "text"}
-                disabled={url === null}
-                onPress={url !== null ? () => onOpenUrl(url) : undefined}
-              >
-                <Icon name={glyph.name} size={16} color={glyph.color} />
-                <Text style={styles.itemTitle} numberOfLines={1}>
-                  {item.title}
-                </Text>
-                {item.repository !== null && item.number !== null ? (
-                  <Text style={styles.itemMeta}>
-                    {item.repository}#{item.number}
-                  </Text>
-                ) : null}
-              </Pressable>
-            );
-          })}
+    <SectionList<ProjectItem, SectionMeta>
+      style={styles.list}
+      sections={data}
+      keyExtractor={(item) => item.itemId}
+      stickySectionHeadersEnabled={false}
+      initialNumToRender={INITIAL_ROWS}
+      contentContainerStyle={styles.listContent}
+      ListHeaderComponent={
+        <View style={styles.listHeader}>
+          {header}
+          {columns}
         </View>
-      ))}
-    </>
+      }
+      ListEmptyComponent={<Text style={styles.emptyText}>{empty}</Text>}
+      renderSectionHeader={({ section }) =>
+        section.label === "" ? null : (
+          <ProjectGroupHeader
+            styles={styles}
+            color={theme.colors.foregroundMuted}
+            label={section.label}
+            count={section.count}
+            collapsed={collapsed.has(section.key)}
+            onToggle={() => onToggle(section.key)}
+          />
+        )
+      }
+      renderItem={({ item }) => (
+        <ProjectItemRow
+          theme={theme}
+          styles={styles}
+          compact={compact}
+          item={item}
+          shown={shown}
+          showRepository={showRepository}
+          onOpenUrl={onOpenUrl}
+        />
+      )}
+    />
   );
 }
