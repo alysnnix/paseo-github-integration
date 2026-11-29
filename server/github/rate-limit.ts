@@ -21,6 +21,27 @@ export function currentRateLimit(): RateLimitReading | null {
 }
 
 /**
+ * Whether `points` can be spent and still leave the floor in reserve, given a
+ * reading. With no reading yet (nothing has run) there is nothing to refuse on.
+ */
+export function canSpend(reading: RateLimitReading | null, points: number): boolean {
+  return reading === null || reading.remaining - points >= RATE_LIMIT_FLOOR;
+}
+
+/**
+ * Refuses a request that is known to be big before it starts, naming what it
+ * needs and when the budget comes back. `assertBudget` only checks the floor
+ * between requests; a 5000-item walk would cross it halfway and lose the
+ * partial answer.
+ */
+export function assertCanSpend(points: number, what: string): void {
+  if (canSpend(latestReading, points) || latestReading === null) return;
+  throw new Error(
+    `${what} needs about ${points} GitHub points and ${latestReading.remaining} are left (${RATE_LIMIT_FLOOR} are kept in reserve). The budget resets at ${latestReading.resetAt}.`,
+  );
+}
+
+/**
  * Refuses to spend more budget once the last known reading is below the
  * floor, naming when GitHub gives the budget back — the same fact a caller
  * would need to decide whether to wait rather than retry immediately.

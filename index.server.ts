@@ -22,7 +22,6 @@ import {
   loadComments,
   loadImage,
   loadItem,
-  loadProject,
   legacySettingsTaken,
   mergePullRequest,
   saveLogin,
@@ -31,6 +30,7 @@ import {
   sendToChat,
   toggleLabel,
 } from "./shared/board";
+import { loadProject } from "./shared/projects";
 import { displaySettings, promptSettings } from "./shared/settings";
 
 export default function contribute(server: PluginServerContext) {

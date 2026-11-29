@@ -37,8 +37,11 @@ issue or pull request pinned to the top of the conversation.
 ![One pull request open in the detail panel: title, author, branches, checks, the Approve, Merge,
 Send to chat and Open on GitHub actions, and the rendered body.](images/detail-panel.png)
 
-**Projects.** The Projects v2 boards you and your watched owners own, grouped by their Status
-column. Projects need a scope `gh auth login` does not grant, so a token without it gets the
+**Projects.** The Projects v2 boards you and your watched owners own. A project opens on its saved
+views as tabs, each filtered by GitHub as on github.com, and grouped, sorted and shown with the
+fields the view is saved with. Pressing an item opens it in the detail panel, as a card on the board
+does, and a search box narrows the open view. Group and Sort menus change how the open view is shown
+for now, without touching the saved view on GitHub. Projects need a scope `gh auth login` does not grant, so a token without it gets the
 command to run and a button to copy it, rather than an error.
 
 ## Install
@@ -81,6 +84,16 @@ inputs.paseo-github.url = "github:alysnnix/paseo-github-integration";
   itself and cannot log you in.
 - **Projects needs a scope `gh auth login` does not grant.** Without `read:project` the Projects
   tab shows the command to run instead of your boards.
+- **Saved views are reproduced read-only.** A view's filter, grouping, sort, visible fields and its
+  table or board layout are; a roadmap is shown as a list. Nothing can be dragged or edited, a
+  board's option colours and per-view hidden columns are not shown, and a column field other than a
+  single select shows only the values that have items. Grouping by labels, reviewers or progress is
+  not reproduced. A view with more matches than were loaded shows the ones that were.
+- **Projects are read-only.** An item opened from Projects has no Approve or Merge (do those from
+  the board or on GitHub), and a draft note has no page to open.
+- **A project board loads up to 1000 items, then asks.** It pages through them 100 at a time; past
+  that, or if a later page fails, it says "Showing N of M items" and offers "Load 1000 more", up to
+  5000 (about 5 GitHub points per 100 items). Open on GitHub has anything beyond that.
 - **The board is a `state:open` search.** Closed issues and merged pull requests leave it; there is
   no archive view, and nothing here searches history.
 - **GitHub search backs the sweep**, so its rules apply: results are capped per query, and a
