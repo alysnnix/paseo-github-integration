@@ -21,6 +21,16 @@ you are about to touch one of the following, this is where it actually lives.
   `server/board/issues.ts`, `pull-requests.ts` and `discussions.ts`, orchestrated by
   `server/board/handler.ts`.
 - Checks on open pull requests: `server/board/checks.ts`, called only from `pull-requests.ts`.
+- One project's items, fields and views: `server/projects/single.ts` runs the page walk
+  (`server/projects/paginate.ts`, `MAX_PROJECT_ITEMS`) and `project-views.ts` side by side;
+  `project-query.ts` holds the GraphQL strings, `project-items.ts` the item mapping and
+  `project-fields.ts` the field list; the contracts are in `shared/projects.ts`. On the client,
+  `use-project-query.tsx` is the fetch; `client/lib/project-field-values.ts`, `project-grouping.ts`
+  `project-board.ts`, `kanban-layout.ts` (the board's width maths) and `project-views.ts` are the pure logic; `project-view-tabs.tsx`, `project-view-notice.tsx`,
+  `project-item-list.tsx` (a `SectionList`), `project-group-header.tsx`, `project-item-row.tsx`,
+  `use-folded-groups.ts`, and the kanban (`project-view-body.tsx` picks it, then `project-kanban.tsx`,
+  `project-kanban-lane.tsx` (the header row and one lane), `project-kanban-compact.tsx`, `project-board-card.tsx`, `project-kanban.styles.ts`) are the pieces
+  `project-board-view.tsx` wires.
 - The generic cache and rate-limit accounting: `server/cache/cache.ts` and
   `server/github/rate-limit.ts`; every feature-specific cache instance (`boardCache`,
   `detailsCache`, `labelsCache`, `projectIndexCache`, …) lives beside the handler that owns it.
@@ -164,6 +174,103 @@ The three counts still render as one grouped pill leading the row's trailing gro
 `client/board/item-row.tsx`, with the same `✓ ✕ ●` glyphs and the same colour split — danger for
 failed, accent for still running, muted for passed — because the glyph carries the meaning where
 colour cannot.
+
+## Projects: saved views
+
+A project's tabs are its saved views (`views(first: 50)`). Each view's `filter` is **run by GitHub**,
+not parsed here: `ProjectV2.items(query:)` takes the web UI's own filter syntax, pages with `after:`,
+and returns project-item ids at about one GraphQL point per 100. `project-views.ts` sends the
+distinct filters as aliased `items(query: $qN)` fields (at most ten per call) and the client keeps the
+items whose `itemId` came back. Things that are easy to get wrong:
+
+- **Filters are `-f` variables, never `-F`, never text in the query.** `-F` reads `@path` as a file
+  and types `true` or `12`; a filter is user-authored and can hold quotes and braces.
+- **A view's answer is project-item ids (`PVTI_…`), not the issue's id.** `ProjectItem.itemId` is the
+  former, `ProjectItem.id` the latter.
+- **GitHub does not error on a bad filter; it matches nothing.** So a view's filter text is shown
+  above its list, which is the only way to tell a wrong filter from an empty view.
+- **A filter that could not run shows every item** (`itemIds: null` plus `filterError`): showing
+  more is the safe way to be wrong. The same holds for a view with no filter.
+- **Views run beside the item pages, never after them, and never throw:** a failure becomes
+  `viewsError` and the project still loads. An answer with a *transient* failure (the views call, a
+  call for a filter, a lost page of matches) stays out of `projectCache`, which is named `project-v3` and
+  bumped whenever the answer's shape changes (see the cache-suffix rule below); an error GitHub
+  pinned on a filter is cached, since it fails the same way every time and refetching the project
+  would only cost.
+- **The walks that follow a filter's first page run one after another within a chunk of filters**, so a
+  project with many busy views does not start dozens of `gh` processes at once into GitHub's
+  concurrency limit. `loadProjectViews` takes the GraphQL runner as a parameter (`gh` by default) so
+  this orchestration is tested with a fake.
+- **Grouping and sorting happen on the client**, per view, from flat items in the project's order, so
+  switching tabs never asks GitHub again. See "Projects: grouping and sorting" below.
+
+## Projects: grouping and sorting
+
+`client/lib/project-grouping.ts` turns a view's items into sections; `project-field-values.ts` reads
+a field's value off an item. The rules worth knowing:
+
+- **Built-in fields are read by `dataType` from the item's own properties, never by name.** The
+  owner can call the Milestone field anything. Only the project's own fields (single select,
+  iteration, number, date, text) come from `item.values[field.id]`. The item page asks `fieldValues`
+  for scalar types only: nested connections there cost about 17 times as much, and labels,
+  milestone, parent and assignees come from `content`.
+- **Group order is the field's own:** a single select by option order, an iteration by start date,
+  a milestone by due date (undated after) then title in numeric order (M2, M2b, M3, M10), a parent by
+  repository then number, text and repository alphabetically. GitHub does not document its order, so
+  these live in `sortRankOf`, and the empty group's position is the one constant
+  `EMPTY_GROUP_FIRST`. Do not encode a date as a digit-leading string: the numeric-aware compare
+  reads "02026…" as the number 2026.
+- **Sorting puts empty values last in both directions** and falls back to the project's own order,
+  so a sort is stable.
+- **Only listed field kinds are grouped by** (`GROUPABLE`: single select, iteration, number, date,
+  text, milestone, repository, parent, assignees, created/updated/closed). Anything else (labels,
+  reviewers, progress, linked PRs, title, and a kind this code has never heard of, like `ISSUE_TYPE`)
+  gives one list and a note, not an error; so does a field id the view names that the project no
+  longer has. An allowlist, because the complement would group every item of an unknown kind under a
+  single "No <field>" with no note.
+- **A board view is drawn by `buildBoard`** (see "Projects: kanban"); it is the grouped list only when that returns `null`.
+- **Any change to the project answer's shape bumps the `Cache` name suffix** (`project-v3` →
+  `project-v4`), because a cached entry of the old shape would parse as an empty project for up to
+  five minutes. The old file stays on disk, unread.
+- A `SectionList` must not sit inside a `ScrollView`, so the notices are its header.
+
+## Projects: kanban
+
+`client/lib/project-board.ts` turns a `BOARD_LAYOUT` view into columns by swimlanes of cards;
+`project-view-body.tsx` draws it, or the grouped list when `buildBoard` returns `null` (no column
+field, or one that cannot be grouped by).
+
+- **`bucketItems` (in `project-grouping.ts`) groups for both the list and the board.** They must group
+  identically, so there is one copy. The input is already sorted, which is how a cell keeps the
+  view's sort.
+- **Empty columns are drawn only for a single select**, from its options: that is the one field type
+  whose full list of values the project hands us. Any other field (milestone, iteration…) gets a
+  column per value present, with a note; drawing its empty ones would mean fetching the
+  configuration. A "No <field>" column exists only when some item lacks the value.
+- **On the web the lane `FlatList` is the only scroller, on both axes**: `overflowX: 'auto'` overrides
+  react-native-web's `overflowX: hidden` for a vertical list (the plugin's `style` comes last), and the
+  column header row is its `ListHeaderComponent` with `stickyHeaderIndices={[0]}`, which react-native-web
+  draws as CSS `position: sticky; top: 0`. So both scrollbars sit at the window's edges, the header stays
+  on top while scrolling down and moves with the columns sideways, and lanes stay virtualised. The content
+  container's `minWidth` is `boardMinWidth` (`client/lib/kanban-layout.ts`); otherwise it stretches to the
+  scroller's content box, which already excludes a scrollbar, so nothing is measured and header and cells
+  line up by sharing one box. Columns share the width by `flexGrow: 1, flexBasis: 0` with
+  `minWidth: COLUMN_WIDTH`, so no remainder is left over. The header has an opaque background so cards do
+  not show through it, and no ancestor between it and the scroller may gain `overflow: hidden`, or it stops
+  sticking. **Native** (the wide layout runs on tablets) cannot scroll both axes in one view on Android, so
+  it keeps the list inside a horizontal `ScrollView`, whose list style must not be `flex: 1` (that zeroes
+  the flex-basis and the `minWidth` is ignored); its scroll indicators are transient, so one off-screen
+  matters less. If the two-axis list misbehaves on a future react-native-web, the fallback is a
+  non-virtualised `ScrollView` with the same sticky header (cells are already capped), then the nested
+  layout.
+- **A cell shows `CARDS_PER_CELL` cards and a Show more button** rather than virtualising inside
+  every cell, which would nest a virtualised list in a virtualised list. The count is local state in
+  `ProjectKanban`, and the body is keyed by view id, so it resets when the tab changes.
+- **A card leaves out the column and lane fields**: where it sits already says them.
+- **Compact is one column at a time** behind chips, drawn as the plain item list (a `SectionList`,
+  lanes as folding sections). Stacked columns would be one long list in which the columns lose their
+  meaning. Folded lane keys are shared with the wide layout, so a lane stays folded across a resize.
+- **No option colours.** GitHub sends names (`GRAY`, `YELLOW`), and the theme has no hex for them.
 
 ## The cache module
 
