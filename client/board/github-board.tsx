@@ -51,6 +51,8 @@ export function GitHubBoard(props: PluginSurfaceProps) {
     setBodyWidth,
     detailTarget,
     detailItem,
+    selectedId,
+    openDetails,
     detailProgress,
     closeDetails,
     savedFraction,
@@ -154,6 +156,8 @@ export function GitHubBoard(props: PluginSurfaceProps) {
         setBodyWidth={setBodyWidth}
         detailTarget={detailTarget}
         detailItem={detailItem}
+        selectedId={selectedId}
+        openDetails={openDetails}
         detailProgress={detailProgress}
         closeDetails={closeDetails}
         savedFraction={savedFraction}
