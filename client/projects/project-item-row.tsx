@@ -4,6 +4,7 @@ import { Pressable, Text, View } from "react-native";
 
 import type { ProjectField, ProjectItem } from "../../shared/projects";
 import { fieldValueOf, formatFieldValue } from "../lib/project-field-values";
+import { useItemOpen } from "./project-open-context";
 import type { ProjectsStyles } from "./projects.styles";
 
 type ThemeColors = PluginSurfaceProps["theme"]["colors"];
@@ -132,18 +133,20 @@ export function ProjectItemRow({
   onOpenUrl: (url: string) => void;
 }) {
   const glyph = itemGlyph(item, theme.colors);
-  const url = item.url;
+  const press = useItemOpen(item, onOpenUrl);
   const wide = compact ? [] : shown.slice(0, MAX_WIDE_FIELDS);
   const showLabels = compact && shown.some((field) => field.dataType === "LABELS") && item.labels.length > 0;
   return (
     <Pressable
       style={styles.itemRowSpaced}
-      accessibilityRole={url !== null ? "link" : "text"}
+      accessibilityRole={press.role}
+      accessibilityHint={press.hint}
+      accessibilityState={{ selected: press.selected }}
       accessibilityLabel={describeRow(item, shown)}
-      disabled={url === null}
-      onPress={url !== null ? () => onOpenUrl(url) : undefined}
+      disabled={press.onPress === undefined}
+      onPress={press.onPress}
     >
-      <View style={styles.itemRow}>
+      <View style={press.selected ? [styles.itemRow, styles.itemRowSelected] : styles.itemRow}>
         <Icon name={glyph.name} size={16} color={glyph.color} />
         {!compact && item.number !== null ? (
           <Text style={showRepository ? styles.itemNumberRepo : styles.itemNumber} numberOfLines={1}>

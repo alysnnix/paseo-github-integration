@@ -12,11 +12,12 @@ const PROJECT_TTL_MS = 5 * 60_000;
 type LoadProjectResult = z.input<typeof loadProject.output>;
 
 /**
- * Named `project-v3`, and bumped whenever the answer's shape changes: `v2` grouped the
- * items into `columns`, and serving that entry to this code would show an empty project
- * until it aged out. The old files are left on disk, unread.
+ * Named `project-v4`, and bumped whenever the answer's shape changes: `v2` grouped the
+ * items into `columns`, `v3` had no `commentsCount`, and serving an entry of an old shape to
+ * this code would show an empty project, or "0 comments", until it aged out. The old files are
+ * left on disk, unread.
  */
-const projectCache = new Cache<LoadProjectResult>("project-v3");
+const projectCache = new Cache<LoadProjectResult>("project-v4");
 
 /** One `gh` call: the project's header fields and one page of its items. */
 async function fetchProjectPage(

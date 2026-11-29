@@ -13,9 +13,9 @@ pin and a line to read before you move.
 
 - **Projects no longer assume a field called Status.** Built-in fields are read by their type, so a
   renamed Milestone field still works.
-- The project cache file is now `project-v3.json`, because the answer's shape changed (items carry
-  their fields, and the Status columns are gone). The older `project.json` and `project-v2.json`
-  are no longer read and can be deleted.
+- The project cache file is now `project-v4.json`, because the answer's shape changed (items carry
+  their fields and a comment count, and the Status columns are gone). The older `project.json`,
+  `project-v2.json` and `project-v3.json` are no longer read and can be deleted.
 
 ### Fixed
 
@@ -26,6 +26,10 @@ pin and a line to read before you move.
 
 ### Added
 
+- **Pressing a project item opens it in the detail panel**, the one the board's cards open: the body,
+  the comments (with their real count), Send to chat and Open on GitHub, with the open row or card
+  outlined. It is read-only: Approve and Merge are not offered from Projects, and a draft note, which
+  has no page, stays inert. An item with nothing for the panel to show still opens on GitHub.
 - **A project's saved views as tabs.** Each tab runs the view's own filter through GitHub
   (`items(query:)`), so it matches github.com exactly and the plugin parses no filter syntax. A tab
   shows its filter text and an item count; a filter GitHub could not run shows every item with a

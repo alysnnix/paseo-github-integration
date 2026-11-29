@@ -78,6 +78,17 @@ describe("toProjectItems", () => {
     expect(noSubs?.subIssues).toBeNull();
   });
 
+  it("reads the comment count, and gives 0 when it is absent or for a draft", () => {
+    const [withCount, without, draft] = toProjectItems([
+      { id: "PVTI_a", content: { ...issueRow.content, comments: { totalCount: 4 } } },
+      { id: "PVTI_b", content: { ...issueRow.content } },
+      { id: "PVTI_c", content: { __typename: "DraftIssue", id: "D", title: "x", createdAt: "c", updatedAt: "u" } },
+    ]);
+    expect(withCount?.commentsCount).toBe(4);
+    expect(without?.commentsCount).toBe(0);
+    expect(draft?.commentsCount).toBe(0);
+  });
+
   it("skips null content and keeps the project's order", () => {
     const items = toProjectItems([
       { id: "PVTI_a", content: { ...issueRow.content, id: "I_a" } },

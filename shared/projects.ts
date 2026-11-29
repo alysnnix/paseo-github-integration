@@ -76,6 +76,8 @@ export const ProjectItemSchema = z.object({
     .nullable()
     .default(null),
   linkedPullRequests: z.number().int().default(0),
+  /** Comments on the issue or pull request; the detail panel says "Load N comments" from it. */
+  commentsCount: z.number().int().default(0),
   createdAt: z.string().default(""),
   updatedAt: z.string(),
   closedAt: z.string().nullable().default(null),

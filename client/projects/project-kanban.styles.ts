@@ -51,6 +51,7 @@ export function buildKanbanStyles(theme: PluginSurfaceProps["theme"], compact: b
       borderColor: colors.border,
       backgroundColor: colors.surface0,
     },
+    cardSelected: { borderColor: colors.accent },
     cardTop: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
     cardNumber: { color: colors.foregroundMuted, fontSize: 12 },
     cardTitle: { color: colors.foreground, fontSize: 13, flex: 1 },

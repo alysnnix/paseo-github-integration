@@ -139,6 +139,7 @@ function toProjectItem(row: Node, content: Node): ProjectItem | null {
   if (kind === null) return null;
   const real = kind !== "draft";
   const linked = asNode(content.closedByPullRequestsReferences)?.totalCount;
+  const comments = asNode(content.comments)?.totalCount;
   return {
     id: text(content.id) ?? "",
     itemId: text(row.id) ?? "",
@@ -156,6 +157,7 @@ function toProjectItem(row: Node, content: Node): ProjectItem | null {
     parent: parentOf(content.parent),
     subIssues: subIssuesOf(content.subIssuesSummary),
     linkedPullRequests: typeof linked === "number" ? linked : 0,
+    commentsCount: typeof comments === "number" ? comments : 0,
     createdAt: text(content.createdAt) ?? "",
     updatedAt: text(content.updatedAt) ?? "",
     closedAt: text(content.closedAt),

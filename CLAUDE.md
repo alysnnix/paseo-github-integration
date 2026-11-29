@@ -405,6 +405,30 @@ The chosen width is still committed once, on release, as a share of the body rat
 elsewhere only when no drag is in flight, so an external update never yanks the edge out from under
 a pointer mid-drag.
 
+## Opening a project item in the panel
+
+`client/lib/project-detail.ts` (`toDetailTarget`) dresses a `ProjectItem` as the `BoardItem` and column
+id the panel was written for. The same panel instance serves both: `BoardBody` renders the Projects tab
+and the `ItemDetailPanel` overlay in the one body view, so there is no second panel and no copy of
+`useBoardOverlays`.
+
+- **The id is the content's node id, not the project-item id (`PVTI_…`).** `board.item`, `detailsCache`,
+  the comments cache and the board's own copy of the same issue (which `detailItem` prefers, for fresher
+  labels and checks) are all keyed by it.
+- **`null` means "nothing to open"**: a draft note, or an item without a url, repository or number. A
+  row or card then opens the browser if it has a URL, and is inert if it has none (`useItemOpen`).
+- **It reaches rows and cards through a context** (`project-open-context.tsx`) because the panel belongs
+  to the surface, and threading two props through six components carries no logic. Outside a provider
+  the context is `null` and a row behaves as before.
+- **`reviewable` is false for a project item**, so `DetailActionsRow` hides Approve and Merge: Projects
+  is read-only. The board still passes `true`. Send to chat stays, since it writes nothing to GitHub.
+- **`commentsCount` is the one field a project item had to gain** (otherwise the summary would say "0
+  comments"); it is part of the project answer's shape, hence the `project-v4` cache name.
+- **Merging does not patch the project caches.** With merge hidden here nothing triggers it; a merge
+  done from the board leaves a project's state glyph stale until Refresh or the cache ages out.
+- No Escape key and no focus move into the panel: a surface receives no key events, and the board
+  does not move focus either.
+
 ## Approve and merge
 
 New since the four-column board: a pull request can be approved and merged from the same panel that

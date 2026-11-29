@@ -19,6 +19,7 @@ export function makeItem(itemId: string, overrides: Partial<ProjectItem> = {}): 
     parent: null,
     subIssues: null,
     linkedPullRequests: 0,
+    commentsCount: 0,
     createdAt: "",
     updatedAt: "",
     closedAt: null,

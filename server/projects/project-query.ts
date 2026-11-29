@@ -7,6 +7,7 @@ export type OwnerAlias = "asUser" | "asOrg";
 
 /** What the issue and the pull request share. */
 const CONTENT_CORE = `id number title url state createdAt updatedAt closedAt
+          comments { totalCount }
           repository { nameWithOwner }
           author { login }
           labels(first: 20) { nodes { name color } }

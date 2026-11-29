@@ -39,7 +39,8 @@ Send to chat and Open on GitHub actions, and the rendered body.](images/detail-p
 
 **Projects.** The Projects v2 boards you and your watched owners own. A project opens on its saved
 views as tabs, each filtered by GitHub as on github.com, and grouped, sorted and shown with the
-fields the view is saved with. Projects need a scope `gh auth login` does not grant, so a token without it gets the
+fields the view is saved with. Pressing an item opens it in the detail panel, as a card on the board
+does. Projects need a scope `gh auth login` does not grant, so a token without it gets the
 command to run and a button to copy it, rather than an error.
 
 ## Install
@@ -87,6 +88,8 @@ inputs.paseo-github.url = "github:alysnnix/paseo-github-integration";
   board's option colours and per-view hidden columns are not shown, and a column field other than a
   single select shows only the values that have items. Grouping by labels, reviewers or progress is
   not reproduced. A view with more matches than were loaded shows the ones that were.
+- **Projects are read-only.** An item opened from Projects has no Approve or Merge (do those from
+  the board or on GitHub), and a draft note has no page to open.
 - **A project board shows up to 1000 items.** It pages through them 100 at a time; past that, or
   if a later page fails, it says "Showing N of M items" and Open on GitHub has the rest.
 - **The board is a `state:open` search.** Closed issues and merged pull requests leave it; there is

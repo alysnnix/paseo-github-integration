@@ -134,6 +134,7 @@ export function buildProjectsStyles(
       borderColor: colors.border,
       borderRadius: 6,
     },
+    itemRowSelected: { borderColor: colors.accent },
     itemRowSpaced: { marginTop: compact ? 6 : 3 },
     itemTitle: { color: colors.foreground, fontSize: 13, flex: 1, flexShrink: 1 },
     itemMeta: { color: colors.foregroundMuted, fontSize: 12 },

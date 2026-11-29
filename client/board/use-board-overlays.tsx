@@ -29,8 +29,12 @@ export interface UseBoardOverlaysInputs {
 export interface UseBoardOverlaysResult {
   bodyWidth: number | null;
   setBodyWidth: (next: number | null) => void;
-  detailTarget: { item: BoardItem; type: ColumnId } | null;
+  /** `reviewable` is false for an item opened from Projects, which offers no approve or merge. */
+  detailTarget: { item: BoardItem; type: ColumnId; reviewable: boolean } | null;
   detailItem: BoardItem | null;
+  /** The open item's id, for a list to mark the row or card the panel is on. */
+  selectedId: string | null;
+  openDetails: (item: BoardItem, type: ColumnId, reviewable?: boolean) => void;
   detailProgress: Animated.Value;
   closeDetails: () => void;
   openSendDialog: (item: BoardItem, type: ColumnId) => void;
@@ -69,9 +73,11 @@ export function useBoardOverlays(
   /** The card the label menu is open on, and where on this surface to draw it. */
   const [labelTarget, setLabelTarget] = useState<LabelMenuTarget | null>(null);
   /** The card the detail panel is open on. Its column picks the send template. */
-  const [detailTarget, setDetailTarget] = useState<{ item: BoardItem; type: ColumnId } | null>(
-    null,
-  );
+  const [detailTarget, setDetailTarget] = useState<{
+    item: BoardItem;
+    type: ColumnId;
+    reviewable: boolean;
+  } | null>(null);
   /**
    * Whether the panel is meant to be on screen. Separate from `detailTarget`,
    * which is kept while the panel slides out so there is still something to
@@ -179,8 +185,8 @@ export function useBoardOverlays(
     [mutateBoardCache],
   );
 
-  const openDetails = useCallback((item: BoardItem, type: ColumnId) => {
-    setDetailTarget({ item, type });
+  const openDetails = useCallback((item: BoardItem, type: ColumnId, reviewable = true) => {
+    setDetailTarget({ item, type, reviewable });
     setDetailOpen(true);
   }, []);
 
@@ -283,6 +289,8 @@ export function useBoardOverlays(
     setBodyWidth,
     detailTarget,
     detailItem,
+    selectedId,
+    openDetails,
     detailProgress,
     closeDetails,
     openSendDialog,

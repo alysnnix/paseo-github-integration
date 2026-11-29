@@ -6,6 +6,7 @@ import type { ProjectField, ProjectItem } from "../../shared/projects";
 import { fieldValueOf, formatFieldValue } from "../lib/project-field-values";
 import { cardsShown, CARDS_PER_CELL } from "../lib/project-board";
 import { describeRow, itemGlyph, LabelChip, MAX_LABEL_CHIPS, shortRepository } from "./project-item-row";
+import { useItemOpen } from "./project-open-context";
 import type { KanbanStyles } from "./project-kanban.styles";
 import type { ProjectsStyles } from "./projects.styles";
 
@@ -38,16 +39,18 @@ export function BoardCard({
   onOpenUrl: (url: string) => void;
 }) {
   const glyph = itemGlyph(item, theme.colors);
-  const url = item.url;
+  const press = useItemOpen(item, onOpenUrl);
   const number =
     item.number === null ? "" : showRepository ? `${shortRepository(item.repository)}#${item.number}` : `#${item.number}`;
   return (
     <Pressable
-      style={kanban.card}
-      accessibilityRole={url !== null ? "link" : "text"}
+      style={press.selected ? [kanban.card, kanban.cardSelected] : kanban.card}
+      accessibilityRole={press.role}
+      accessibilityHint={press.hint}
+      accessibilityState={{ selected: press.selected }}
       accessibilityLabel={`${number !== "" ? `${number} ` : ""}${describeRow(item, fields)}, in ${where}`}
-      disabled={url === null}
-      onPress={url !== null ? () => onOpenUrl(url) : undefined}
+      disabled={press.onPress === undefined}
+      onPress={press.onPress}
     >
       <View style={kanban.cardTop}>
         <Icon name={glyph.name} size={14} color={glyph.color} />
