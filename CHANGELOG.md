@@ -30,6 +30,11 @@ pin and a line to read before you move.
 
 ### Added
 
+- **Group and sort the open view for now.** Two menus beside the search box, Group (Swimlanes on a
+  board) and Sort, choose from the project's own fields, with an ascending/descending toggle and a
+  Reset. A changed control is outlined so it is clear it no longer matches the saved view. It only
+  changes what the plugin shows: it is kept per tab while the project is open, dropped when it is
+  closed, and nothing is saved or written to GitHub. A board's columns stay its own.
 - **Load more for a project cut short.** A project past 1000 items shows "Showing N of M items" with a
   "Load 1000 more" button, up to 5000 (the ceiling keeps one project from being a minute of work). The
   items already shown stay while the bigger load runs. A load that the GitHub budget cannot take is

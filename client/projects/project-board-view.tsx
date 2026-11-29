@@ -8,6 +8,7 @@ import { emptyMessage } from "../lib/project-search";
 import { githubUrlFor, itemsInView, selectView, viewItemCount } from "../lib/project-views";
 import { buildControlsStyles } from "./project-controls.styles";
 import { ProjectSearchBox } from "./project-search-box";
+import { ProjectViewControls } from "./project-view-controls";
 import type { ProjectItem } from "../../shared/projects";
 import { ProjectViewBody } from "./project-view-body";
 import { ProjectViewTabs } from "./project-view-tabs";
@@ -15,6 +16,7 @@ import type { ProjectsStyles } from "./projects.styles";
 import { useFoldedGroups } from "./use-folded-groups";
 import { useProjectQuery } from "./use-project-query";
 import { useProjectSearch } from "./use-project-search";
+import { useViewOverrides } from "./use-view-overrides";
 
 /** A stable empty list for the search hook while the project is loading. */
 const NO_ITEMS: readonly ProjectItem[] = [];
@@ -63,6 +65,7 @@ export function ProjectBoardView({
   const view = selectView(views, selectedId);
 
   const fields = detail?.fields ?? [];
+  const { override, effective, setOverride } = useViewOverrides(view);
   const controls = useMemo(() => buildControlsStyles(theme, compact), [theme, compact]);
   const { query, setQuery, searched } = useProjectSearch(detail === null ? NO_ITEMS : detail.items);
   const inView = useMemo(() => itemsInView(searched, view), [searched, view]);
@@ -136,13 +139,23 @@ export function ProjectBoardView({
           />
           <View style={controls.row}>
             <ProjectSearchBox theme={theme} controls={controls} query={query} onChange={setQuery} />
+            {view === null ? null : (
+              <ProjectViewControls
+                controls={controls}
+                view={view}
+                effective={effective ?? view}
+                fields={fields}
+                override={override}
+                onChange={setOverride}
+              />
+            )}
           </View>
           <ProjectViewBody
             key={view === null ? "" : view.id}
             theme={theme}
             styles={styles}
             compact={compact}
-            view={view}
+            view={effective}
             fields={fields}
             items={inView}
             showRepository={manyRepositories}

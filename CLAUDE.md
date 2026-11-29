@@ -234,6 +234,26 @@ a field's value off an item. The rules worth knowing:
   five minutes. The old file stays on disk, unread.
 - A `SectionList` must not sit inside a `ScrollView`, so the notices are its header.
 
+## Projects: group and sort overrides
+
+`client/lib/project-overrides.ts` holds the pure part, `use-view-overrides.ts` the state, and
+`project-view-controls.tsx` with `project-control-menu.tsx` the menus.
+
+- **An override is applied to the view, not to the builders.** `applyOverride(view, override)` returns
+  a `ProjectView` with `groupByFieldIds` and `sortBy` swapped, so `buildSections` and `buildBoard` run
+  unchanged. The filter, the matched ids and the visible fields stay the saved view's.
+- **`undefined` keeps the saved value, `null` clears it, a value replaces it**; the menus' "As saved
+  view" and "None" are those two. The type allows an explicit `undefined` because the project uses
+  `exactOptionalPropertyTypes`.
+- **Picking a sort field replaces the view's whole sort with that one key; the direction toggle flips
+  only the first key and keeps the rest**, so toggling a multi-key saved view twice gives its sort back.
+- **A board's Group control is its swimlanes**; its columns stay what its column field says.
+- **Session state only**, per view id, in `useViewOverrides` (dropped when the project closes), so no
+  settings document grows and the saved view on GitHub is never confused with a local change. A
+  changed control is outlined and Reset restores the saved view.
+- **The fields offered** are `groupableFields` (all but `UNGROUPABLE`) and `sortableFields` (all but
+  labels), so a menu never offers what the grouping would answer with "isn't shown here".
+
 ## Projects: load more
 
 The walk stops at a cap (`DEFAULT_PROJECT_ITEM_CAP`, 1000) and the client can raise it a step at a time
