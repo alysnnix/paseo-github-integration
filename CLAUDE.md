@@ -21,6 +21,11 @@ you are about to touch one of the following, this is where it actually lives.
   `server/board/issues.ts`, `pull-requests.ts` and `discussions.ts`, orchestrated by
   `server/board/handler.ts`.
 - Checks on open pull requests: `server/board/checks.ts`, called only from `pull-requests.ts`.
+- One project's items: `server/projects/single.ts` fetches a page per `gh` call and
+  `server/projects/paginate.ts` walks `endCursor` up to `MAX_PROJECT_ITEMS`. A walk that lost a later
+  page returns what it has with `truncated` set and is kept out of `projectCache` (`shouldCache`), so
+  a partial board is never served again as a whole one. The client side is
+  `client/projects/use-project-query.tsx`.
 - The generic cache and rate-limit accounting: `server/cache/cache.ts` and
   `server/github/rate-limit.ts`; every feature-specific cache instance (`boardCache`,
   `detailsCache`, `labelsCache`, `projectIndexCache`, …) lives beside the handler that owns it.

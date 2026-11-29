@@ -81,6 +81,8 @@ inputs.paseo-github.url = "github:alysnnix/paseo-github-integration";
   itself and cannot log you in.
 - **Projects needs a scope `gh auth login` does not grant.** Without `read:project` the Projects
   tab shows the command to run instead of your boards.
+- **A project board shows up to 1000 items.** It pages through them 100 at a time; past that, or
+  if a later page fails, it says "Showing N of M items" and Open on GitHub has the rest.
 - **The board is a `state:open` search.** Closed issues and merged pull requests leave it; there is
   no archive view, and nothing here searches history.
 - **GitHub search backs the sweep**, so its rules apply: results are capped per query, and a

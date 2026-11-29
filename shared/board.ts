@@ -315,6 +315,10 @@ export const loadProject = defineRpc({
   output: z.object({
     title: z.string(),
     url: z.string(),
+    /** Every item the project holds, fetched or not; `columns` carries only what was fetched. */
+    totalCount: z.number().int().min(0).default(0),
+    /** True when the project holds more than `columns` does: the item cap, or a page that failed. */
+    truncated: z.boolean().default(false),
     columns: z.array(
       z.object({
         /** The Status option, or an empty string for the no-status group. */
