@@ -12,6 +12,7 @@ import { ItemRow } from "./item-row";
 import type { Styles } from "../theme/use-styles";
 import { LABEL_MENU_MAX_HEIGHT, LABEL_MENU_WIDTH, MENU_MARGIN } from "./label-menu";
 import type { LabelMenuTarget } from "./label-menu";
+import { useMarkProjectItemMerged } from "../projects/use-project-query";
 
 /**
  * What `useBoardOverlays` needs from the other board hooks, threaded through
@@ -172,8 +173,11 @@ export function useBoardOverlays(
    * label edit does it, and the open panel survives on the item it was
    * given, now reading "Merged".
    */
+  const markProjectItemMerged = useMarkProjectItemMerged();
   const dropItem = useCallback(
     (itemId: string) => {
+      // The same pull request may also sit in a project the client has open.
+      markProjectItemMerged(itemId);
       mutateBoardCache((current) => ({
         ...current,
         columns: current.columns.map((column) => ({
@@ -182,7 +186,7 @@ export function useBoardOverlays(
         })),
       }));
     },
-    [mutateBoardCache],
+    [mutateBoardCache, markProjectItemMerged],
   );
 
   const openDetails = useCallback((item: BoardItem, type: ColumnId, reviewable = true) => {

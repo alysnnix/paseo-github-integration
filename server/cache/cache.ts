@@ -156,14 +156,19 @@ export class Cache<T> {
    * what changed but not which cache key the affected value was stored under
    * — a label toggled or a pull request merged patches whatever board is
    * cached rather than looking up a key it was never given. The entry's own
-   * age is kept: a patch is not a fresh answer from GitHub.
+   * age is kept: a patch is not a fresh answer from GitHub. An updater that
+   * returns the value it was given changed nothing, and if no entry changed the
+   * file is not rewritten, so a patch that matches nothing costs no disk write.
    */
   async patchAll(updater: (value: T) => T): Promise<void> {
     await this.hydrate();
-    if (this.memory.size === 0) return;
+    let changed = false;
     for (const [key, entry] of this.memory) {
-      this.memory.set(key, { value: updater(entry.value), storedAt: entry.storedAt });
+      const value = updater(entry.value);
+      if (value === entry.value) continue;
+      this.memory.set(key, { value, storedAt: entry.storedAt });
+      changed = true;
     }
-    await this.persist();
+    if (changed) await this.persist();
   }
 }

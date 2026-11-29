@@ -1,7 +1,10 @@
 import { useCallback, useRef } from "react";
 import { useRpc } from "@getpaseo/plugin/client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { z } from "zod";
+
+import { withItemState } from "../../shared/project-patch";
 import { loadProject } from "../../shared/projects";
 import { STALE_AFTER_MS } from "../board/constants";
 
@@ -39,4 +42,22 @@ export function useProjectQuery(owner: string, number: number) {
     error: query.error === null ? null : query.error instanceof Error ? query.error.message : String(query.error),
     refresh,
   };
+}
+
+/**
+ * Marks a pull request merged in every project the client has cached, the one
+ * place that knows the query key. A merge is done on the board (Projects does
+ * not offer one), so a project's row would otherwise keep its open glyph until
+ * Refresh or the cache aged out.
+ */
+export function useMarkProjectItemMerged(): (contentId: string) => void {
+  const queryClient = useQueryClient();
+  return useCallback(
+    (contentId: string) => {
+      queryClient.setQueriesData<z.output<typeof loadProject.output>>({ queryKey: ["project"] }, (current) =>
+        current === undefined ? current : withItemState(current, contentId, "merged"),
+      );
+    },
+    [queryClient],
+  );
 }

@@ -424,8 +424,12 @@ and the `ItemDetailPanel` overlay in the one body view, so there is no second pa
   is read-only. The board still passes `true`. Send to chat stays, since it writes nothing to GitHub.
 - **`commentsCount` is the one field a project item had to gain** (otherwise the summary would say "0
   comments"); it is part of the project answer's shape, hence the `project-v4` cache name.
-- **Merging does not patch the project caches.** With merge hidden here nothing triggers it; a merge
-  done from the board leaves a project's state glyph stale until Refresh or the cache ages out.
+- **A merge done on the board patches the project caches, both of them.** `dropItem` calls
+  `useMarkProjectItemMerged` (the client's `["project", …]` queries) and `mergeHandler` calls
+  `markProjectItemMerged` (the daemon's `projectCache.patchAll`); both use `withItemState` from
+  `shared/project-patch.ts`, matching the content's node id. Patching only the client would be undone
+  by its next refetch, which reads the daemon's entry. Projects itself offers no merge. Issues GitHub
+  auto-closes on a merge are not patched; Refresh covers them.
 - No Escape key and no focus move into the panel: a surface receives no key events, and the board
   does not move focus either.
 

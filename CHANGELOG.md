@@ -19,6 +19,10 @@ pin and a line to read before you move.
 
 ### Fixed
 
+- **A pull request merged on the board now shows as merged in Projects.** The merge patched only the
+  board's cache, so a project row kept its open glyph until Refresh or five minutes. It now patches
+  the client's cached projects and the daemon's `project-v4` entries, so a refetch does not read the
+  old state back.
 - **A project with more than 100 items lost the rest.** `board.project` asked for `items(first: 100)`
   once and never followed `endCursor`, so a larger project showed its first hundred cards and said
   nothing. It now pages through every item, up to 1000. A later page that fails is retried once, and

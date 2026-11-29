@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { withItemState } from "../../shared/project-patch";
 import type { loadProject } from "../../shared/projects";
 import { ghGraphqlRaw, nodesOf } from "../github/graphql";
 import { Cache } from "../cache/cache";
@@ -49,6 +50,16 @@ async function fetchProjectPage(
       totalCount: typeof items?.totalCount === "number" ? items.totalCount : 0,
     },
   };
+}
+
+/**
+ * Marks a pull request merged in every cached project answer. A merge done on
+ * the board reaches the project caches through this: without it the client's
+ * refetch, when its own copy goes stale, would read the old `open` state back
+ * from here and the row's glyph would flip back. The entries keep their age.
+ */
+export async function markProjectItemMerged(contentId: string): Promise<void> {
+  await projectCache.patchAll((answer) => withItemState(answer, contentId, "merged"));
 }
 
 export async function loadProjectHandler({
