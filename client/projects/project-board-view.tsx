@@ -3,12 +3,20 @@ import { Icon } from "@getpaseo/plugin/client/react-native";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
+import { emptyMessage } from "../lib/project-search";
 import { githubUrlFor, itemsInView, selectView, viewItemCount } from "../lib/project-views";
+import { buildControlsStyles } from "./project-controls.styles";
+import { ProjectSearchBox } from "./project-search-box";
+import type { ProjectItem } from "../../shared/projects";
 import { ProjectViewBody } from "./project-view-body";
 import { ProjectViewTabs } from "./project-view-tabs";
 import type { ProjectsStyles } from "./projects.styles";
 import { useFoldedGroups } from "./use-folded-groups";
 import { useProjectQuery } from "./use-project-query";
+import { useProjectSearch } from "./use-project-search";
+
+/** A stable empty list for the search hook while the project is loading. */
+const NO_ITEMS: readonly ProjectItem[] = [];
 
 /**
  * One project rendered as its own board: its saved views as tabs (each runs
@@ -45,17 +53,14 @@ export function ProjectBoardView({
   const view = selectView(views, selectedId);
 
   const fields = detail?.fields ?? [];
-  const inView = useMemo(
-    () => (detail === null ? [] : itemsInView(detail.items, view)),
-    [detail, view],
-  );
+  const controls = useMemo(() => buildControlsStyles(theme, compact), [theme, compact]);
+  const { query, setQuery, searched } = useProjectSearch(detail === null ? NO_ITEMS : detail.items);
+  const inView = useMemo(() => itemsInView(searched, view), [searched, view]);
   const counts = useMemo(() => {
     const byView = new Map<string, number>();
-    if (detail !== null) {
-      for (const each of detail.views) byView.set(each.id, viewItemCount(detail.items, each));
-    }
+    if (detail !== null) for (const each of detail.views) byView.set(each.id, viewItemCount(searched, each));
     return byView;
-  }, [detail]);
+  }, [detail, searched]);
 
   const { collapsed, toggle } = useFoldedGroups(view === null ? "" : view.id);
 
@@ -118,6 +123,9 @@ export function ProjectBoardView({
             selectedId={view === null ? null : view.id}
             onSelect={setSelectedId}
           />
+          <View style={controls.row}>
+            <ProjectSearchBox theme={theme} controls={controls} query={query} onChange={setQuery} />
+          </View>
           <ProjectViewBody
             key={view === null ? "" : view.id}
             theme={theme}
@@ -128,7 +136,7 @@ export function ProjectBoardView({
             items={inView}
             showRepository={manyRepositories}
             collapsed={collapsed}
-            emptyText={shownTotal === 0 ? "This project has no items." : "Nothing in this view."}
+            emptyText={emptyMessage(shownTotal, query)}
             viewsError={detail === null ? null : detail.viewsError}
             truncatedNote={
               detail !== null && detail.truncated

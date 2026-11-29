@@ -30,6 +30,11 @@ pin and a line to read before you move.
 
 ### Added
 
+- **A search box over a project's list.** It narrows the open view as you type: a plain word matches
+  the title, number, labels, people (author and assignees), milestone or repository; `/repo`, `#123`
+  and `@person` narrow to one of those (`#143` is issue 143, not 1430). Matching ignores case and
+  separators, the tab counts follow the search, and it works in the list, the kanban and the phone
+  layout. It is not saved.
 - **Pressing a project item opens it in the detail panel**, the one the board's cards open: the body,
   the comments (with their real count), Send to chat and Open on GitHub, with the open row or card
   outlined. It is read-only: Approve and Merge are not offered from Projects, and a draft note, which

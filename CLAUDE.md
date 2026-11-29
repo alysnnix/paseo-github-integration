@@ -234,6 +234,26 @@ a field's value off an item. The rules worth knowing:
   five minutes. The old file stays on disk, unread.
 - A `SectionList` must not sit inside a `ScrollView`, so the notices are its header.
 
+## Projects: search
+
+`client/lib/project-search.ts` narrows a project's items; `use-project-search.ts` holds the box's text
+and `project-search-box.tsx` draws it, over the list in `project-board-view.tsx`.
+
+- **It reuses the board's parser** (`parseSearchQuery`, `normalizeSearchText` in `client/lib/search.ts`,
+  `SearchTerm` now exported) and adds its own matcher: a project item has labels, assignees and a
+  milestone that a board card never had. Do not copy `matchesSearchTerms`; the duplicate-body lint
+  would fire, and the two match different fields on purpose.
+- **`#123` is an exact number**, a bare word is a substring: `#143` must not find 1430.
+- **The text is normalised once per item list** (`buildSearchIndex`, memoised in `useProjectSearch`),
+  not once per keystroke: with up to 5000 items a re-normalise on every key is tens of thousands of
+  regex calls. People and tags are kept as one entry each, so a word never matches across two values
+  (`@ada-bo` is not author `ada` plus assignee `bob`).
+- **The text belongs to the project, not to the tab.** The counts on every tab come from the
+  searched items (`viewItemCount(searched, view)`), so a count is what the list will hold. It is not
+  saved and is dropped when the project closes.
+- **It is client-side** and costs no GitHub call. GitHub's own `items(query:)` would match more
+  (field filters) but needs a round trip per keystroke.
+
 ## Projects: kanban
 
 `client/lib/project-board.ts` turns a `BOARD_LAYOUT` view into columns by swimlanes of cards;
