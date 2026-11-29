@@ -36,6 +36,21 @@ const PROMPT_KEYS: readonly (keyof PromptSet)[] = COLUMN_IDS;
  * surface unmounting on every workspace switch, which is what they are stored
  * for; neither means anything to the daemon.
  */
+/** What `board.load` fetches per search bucket unless the setting says otherwise. */
+export const DEFAULT_BOARD_LIMIT = 30;
+/** `board.load`'s own ceiling: GitHub's `search(first:)` and the checks query both stop at 100. */
+export const MAX_BOARD_LIMIT = 100;
+
+/**
+ * The saved limit as a count `board.load` accepts. The document stores any
+ * number so one a newer build wrote still parses; this is where it is made
+ * safe: whole, and between 1 and the ceiling. Anything else is the default.
+ */
+export function normalizeBoardLimit(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return DEFAULT_BOARD_LIMIT;
+  return Math.min(MAX_BOARD_LIMIT, Math.max(1, Math.round(value)));
+}
+
 export const displaySettings = defineSettings({
   id: "display",
   scope: "host",
@@ -67,6 +82,12 @@ export const displaySettings = defineSettings({
      * default ordering on read.
      */
     sort: z.string().default("updated"),
+    /**
+     * How many items each search bucket fetches, between 1 and 100. The board
+     * shows the most recently updated ones, so a larger number reaches further
+     * back at the cost of a bigger query. Read through `normalizeBoardLimit`.
+     */
+    boardLimit: z.number().default(DEFAULT_BOARD_LIMIT),
   }),
 });
 
