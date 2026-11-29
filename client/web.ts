@@ -77,6 +77,10 @@ interface WebGlobals {
  * released, wherever the pointer is — including outside the window, where a
  * `blur` stands in for the release the browser cannot report.
  *
+ * `cursor` is the one pinned on the body for the drag's duration: the resize
+ * cursor by default, since widening the panel was the first drag, and a
+ * `"grabbing"` for dragging a tab.
+ *
  * Native has no pointer to follow at the document level and gets a no-op; the
  * responder system alone is enough there, because there are no columns
  * competing for a finger that is already down on the handle.
@@ -84,6 +88,7 @@ interface WebGlobals {
 export function trackPointerOnDocument(
   onMove: (clientX: number) => void,
   onEnd: () => void,
+  cursor: string = "col-resize",
 ): () => void {
   if (Platform.OS !== "web") return () => {};
 
@@ -116,7 +121,7 @@ export function trackPointerOnDocument(
   if (bodyStyle !== undefined) {
     bodyStyle.userSelect = "none";
     bodyStyle.webkitUserSelect = "none";
-    bodyStyle.cursor = "col-resize";
+    bodyStyle.cursor = cursor;
   }
   let done = false;
   const end = () => {

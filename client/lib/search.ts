@@ -13,7 +13,7 @@ export function normalizeSearchText(text: string): string {
 /** Which part of a card one typed word is about. */
 type SearchField = "any" | "repository" | "number" | "author";
 
-interface SearchTerm {
+export interface SearchTerm {
   field: SearchField;
   /** Already normalised, and never empty: a lone sigil is dropped while it is being typed. */
   value: string;
