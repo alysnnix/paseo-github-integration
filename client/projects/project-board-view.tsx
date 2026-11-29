@@ -1,50 +1,36 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/react-native";
-import { useRpc } from "@getpaseo/plugin/client";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { useMemo, useState } from "react";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
-import type { ProjectItem } from "../../shared/board";
-import { loadProject } from "../../shared/board";
+import { projectNotices } from "../lib/project-notices";
+import { emptyMessage } from "../lib/project-search";
+import { githubUrlFor, itemsInView, selectView, viewItemCount } from "../lib/project-views";
+import { buildControlsStyles } from "./project-controls.styles";
+import { ProjectSearchBox } from "./project-search-box";
+import type { ProjectItem } from "../../shared/projects";
+import { ProjectViewBody } from "./project-view-body";
+import { ProjectViewTabs } from "./project-view-tabs";
 import type { ProjectsStyles } from "./projects.styles";
+import { useFoldedGroups } from "./use-folded-groups";
+import { useProjectQuery } from "./use-project-query";
+import { useProjectSearch } from "./use-project-search";
 
-type ThemeColors = PluginSurfaceProps["theme"]["colors"];
-
-/** What `loadProject` answered with, plus the reference it was asked for. */
-interface ProjectDetail {
-  title: string;
-  url: string;
-  columns: readonly { name: string; items: readonly ProjectItem[] }[];
-}
+/** A stable empty list for the search hook while the project is loading. */
+const NO_ITEMS: readonly ProjectItem[] = [];
 
 /**
- * One item's leading glyph and colour, by what it is and where it stands.
- * `merged` borrows the accent colour rather than inventing a purple the theme
- * does not expose: the six status/accent tokens are what a plugin gets.
- */
-function itemGlyph(item: ProjectItem, colors: ThemeColors): { name: string; color: string } {
-  if (item.kind === "draft") return { name: "FileText", color: colors.foregroundMuted };
-  if (item.kind === "pull-request") {
-    if (item.state === "merged") return { name: "GitMerge", color: colors.accent };
-    if (item.state === "closed") return { name: "GitPullRequestClosed", color: colors.statusDanger };
-    if (item.state === "draft") return { name: "GitPullRequestDraft", color: colors.foregroundMuted };
-    return { name: "GitPullRequest", color: colors.statusSuccess };
-  }
-  if (item.state === "closed") return { name: "CircleSlash", color: colors.statusDanger };
-  return { name: "CircleDot", color: colors.statusSuccess };
-}
-
-/**
- * One project rendered as its own board: the columns GitHub's own project
- * view groups items into, folded down to the ones that hold something
- * unless every column is empty. Fetches on mount and on every `owner`/
- * `number` change, which in practice is "once": `ProjectsView` swaps this
- * for `ProjectsListView` on close rather than re-pointing it at another
- * project in place.
+ * One project rendered as its own board: its saved views as tabs (each runs
+ * the view's own filter, applied by GitHub), and under the selected one its
+ * items. Pages through every item (up to the server's cap,
+ * said so when it bites) and keeps the answer in the query cache, so
+ * reopening a project is instant until Refresh or `STALE_AFTER_MS`. Each tab
+ * is grouped, sorted and shown with the fields its view is saved with.
  */
 export function ProjectBoardView({
   theme,
   styles,
+  compact,
   owner,
   number,
   onOpenUrl,
@@ -52,74 +38,51 @@ export function ProjectBoardView({
 }: {
   theme: PluginSurfaceProps["theme"];
   styles: ProjectsStyles;
+  compact: boolean;
   owner: string;
   number: number;
   onOpenUrl: (url: string) => void;
   onClose: () => void;
 }) {
-  const fetchProject = useRpc(loadProject);
+  const {
+    project: detail,
+    loading: detailLoading,
+    refreshing,
+    error: detailError,
+    refresh,
+    loadingMore,
+    moreStep,
+    loadMore,
+    loadMoreError,
+  } = useProjectQuery(owner, number);
 
-  const [detail, setDetail] = useState<ProjectDetail | null>(null);
-  const [detailLoading, setDetailLoading] = useState(true);
-  const [detailError, setDetailError] = useState<string | null>(null);
+  // The picked view's id. `selectView` resolves it on every render, so a view
+  // that vanished after Refresh falls back to the first instead of to nothing.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const views = detail?.views ?? [];
+  const view = selectView(views, selectedId);
 
-  useEffect(() => {
-    let live = true;
-    setDetail(null);
-    setDetailError(null);
-    setDetailLoading(true);
-    fetchProject({ owner, number, force: false })
-      .then((result) => {
-        if (live) setDetail({ title: result.title, url: result.url, columns: result.columns });
-      })
-      .catch((cause: unknown) => {
-        if (live) setDetailError(cause instanceof Error ? cause.message : String(cause));
-      })
-      .finally(() => {
-        if (live) setDetailLoading(false);
-      });
-    return () => {
-      live = false;
-    };
-  }, [fetchProject, owner, number]);
+  const fields = detail?.fields ?? [];
+  const controls = useMemo(() => buildControlsStyles(theme, compact), [theme, compact]);
+  const { query, setQuery, searched } = useProjectSearch(detail === null ? NO_ITEMS : detail.items);
+  const inView = useMemo(() => itemsInView(searched, view), [searched, view]);
+  const counts = useMemo(() => {
+    const byView = new Map<string, number>();
+    if (detail !== null) for (const each of detail.views) byView.set(each.id, viewItemCount(searched, each));
+    return byView;
+  }, [detail, searched]);
 
-  /**
-   * An empty column is not the interesting case, but a project with nothing
-   * in *any* column is: dropping every column then would leave the board
-   * blank with no explanation, so the fallback keeps them all.
-   */
-  const visibleColumns = useMemo(() => {
-    if (detail === null) return [];
-    const populated = detail.columns.filter((column) => column.items.length > 0);
-    return populated.length === 0 ? detail.columns : populated;
-  }, [detail]);
+  const { collapsed, toggle } = useFoldedGroups(view === null ? "" : view.id);
 
-  const renderProjectItem = useCallback(
-    (item: ProjectItem, spaced: boolean) => {
-      const glyph = itemGlyph(item, theme.colors);
-      const rowStyle = spaced ? [styles.itemRow, styles.itemRowSpaced] : styles.itemRow;
-      return (
-        <Pressable
-          key={item.id}
-          style={rowStyle}
-          accessibilityRole={item.url !== null ? "link" : "text"}
-          disabled={item.url === null}
-          onPress={item.url !== null ? () => onOpenUrl(item.url as string) : undefined}
-        >
-          <Icon name={glyph.name} size={16} color={glyph.color} />
-          <Text style={styles.itemTitle} numberOfLines={1}>
-            {item.title}
-          </Text>
-          {item.repository !== null && item.number !== null ? (
-            <Text style={styles.itemMeta}>
-              {item.repository}#{item.number}
-            </Text>
-          ) : null}
-        </Pressable>
-      );
-    },
-    [theme, styles, onOpenUrl],
+  // A bare #12 is enough unless the project mixes repositories.
+  const manyRepositories = useMemo(
+    () => new Set(inView.map((item) => item.repository)).size > 1,
+    [inView],
   );
+
+  const shownTotal = detail === null ? 0 : detail.items.length;
+  const notices = projectNotices(detail, moreStep, loadingMore, loadMore, loadMoreError);
+  const githubUrl = githubUrlFor(detail === null ? "" : detail.url, view);
 
   return (
     <View style={styles.screen}>
@@ -131,11 +94,24 @@ export function ProjectBoardView({
           {detail !== null && detail.title !== "" ? detail.title : "Project"}
         </Text>
         <View style={styles.headerSpacer} />
-        {detail !== null && detail.url !== "" ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Refresh project"
+          disabled={refreshing}
+          style={styles.iconButton}
+          onPress={() => void refresh()}
+        >
+          {refreshing ? (
+            <ActivityIndicator size="small" color={theme.colors.accent} />
+          ) : (
+            <Icon name="RefreshCw" size={16} color={theme.colors.foreground} />
+          )}
+        </Pressable>
+        {githubUrl !== "" ? (
           <Pressable
             accessibilityRole="button"
             style={styles.button}
-            onPress={() => onOpenUrl(detail.url)}
+            onPress={() => onOpenUrl(githubUrl)}
           >
             <Text style={styles.buttonLabel}>Open on GitHub</Text>
           </Pressable>
@@ -150,14 +126,34 @@ export function ProjectBoardView({
           <Text style={styles.danger}>{detailError}</Text>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.boardBody}>
-          {visibleColumns.map((column) => (
-            <View key={column.name === "" ? "\0no-status" : column.name} style={styles.group}>
-              <Text style={styles.groupTitle}>{column.name === "" ? "No status" : column.name}</Text>
-              {column.items.map((item, index) => renderProjectItem(item, index > 0))}
-            </View>
-          ))}
-        </ScrollView>
+        <>
+          <ProjectViewTabs
+            styles={styles}
+            views={views}
+            counts={counts}
+            selectedId={view === null ? null : view.id}
+            onSelect={setSelectedId}
+          />
+          <View style={controls.row}>
+            <ProjectSearchBox theme={theme} controls={controls} query={query} onChange={setQuery} />
+          </View>
+          <ProjectViewBody
+            key={view === null ? "" : view.id}
+            theme={theme}
+            styles={styles}
+            compact={compact}
+            view={view}
+            fields={fields}
+            items={inView}
+            showRepository={manyRepositories}
+            collapsed={collapsed}
+            emptyText={emptyMessage(shownTotal, query)}
+            {...notices}
+            onToggle={toggle}
+            onOpenOnGitHub={() => githubUrl !== "" && onOpenUrl(githubUrl)}
+            onOpenUrl={onOpenUrl}
+          />
+        </>
       )}
     </View>
   );

@@ -16,6 +16,7 @@ export function DetailActionsRow({
   item,
   type,
   details,
+  allowReview,
   styles,
   acting,
   onApprove,
@@ -25,6 +26,8 @@ export function DetailActionsRow({
   item: BoardItem;
   type: ColumnId;
   details: ItemDetails | null;
+  /** False where the item is only being read (Projects): no approve, no merge. */
+  allowReview: boolean;
   styles: Styles;
   acting: boolean;
   onApprove: () => void;
@@ -33,7 +36,7 @@ export function DetailActionsRow({
 }) {
   return (
     <View style={styles.detailActions}>
-      {details !== null ? (
+      {details !== null && allowReview ? (
         <ReviewActions
           item={item}
           details={details}

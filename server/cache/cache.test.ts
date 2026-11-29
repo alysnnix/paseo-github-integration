@@ -141,4 +141,17 @@ describe("Cache.patchAll", () => {
     expect(await cache.get("a", 10_000, load)).toEqual({ n: -1 });
     expect(load).toHaveBeenCalledTimes(1);
   });
+
+  it("does not rewrite the file when no entry changed (an updater that returns its value untouched)", async () => {
+    const cache = new Cache<{ n: number }>("patch-none");
+    await cache.set("a", { n: 1 });
+    const file = join(dataDir, "paseo-github-integration", "cache", "patch-none.json");
+    await rm(file);
+
+    await cache.patchAll((value) => value);
+    await expect(stat(file)).rejects.toThrow();
+
+    await cache.patchAll((value) => ({ n: value.n + 1 }));
+    expect(JSON.parse(await readFile(file, "utf8")).a.value).toEqual({ n: 2 });
+  });
 });
