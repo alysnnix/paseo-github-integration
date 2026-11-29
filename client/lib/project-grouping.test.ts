@@ -72,12 +72,12 @@ describe("buildSections", () => {
     expect(missing.notes).toHaveLength(1);
   });
 
-  it("groups a board view by its column field, falling back to its row field, and says so", () => {
+  it("lists a board view by its column field, falling back to its row field, with no board note", () => {
     const items = [withStatus(makeItem("a"), status, "Doing")];
     const board = makeView("v", { layout: "BOARD_LAYOUT", columnFieldIds: ["F_status"], groupByFieldIds: ["F_ms"] });
     const result = buildSections(items, fields, board);
     expect(labels(result.sections)).toEqual(["Doing"]);
-    expect(result.notes.join(" ")).toContain("Status");
+    expect(result.notes).toEqual([]);
     const rowsOnly = makeView("w", { layout: "BOARD_LAYOUT", groupByFieldIds: ["F_ms"] });
     expect(labels(buildSections([makeItem("a", { milestone: ms("M2") })], fields, rowsOnly).sections)).toEqual(["M2"]);
   });

@@ -26,9 +26,11 @@ you are about to touch one of the following, this is where it actually lives.
   `project-query.ts` holds the GraphQL strings, `project-items.ts` the item mapping and
   `project-fields.ts` the field list; the contracts are in `shared/projects.ts`. On the client,
   `use-project-query.tsx` is the fetch; `client/lib/project-field-values.ts`, `project-grouping.ts`
-  and `project-views.ts` are the pure logic; `project-view-tabs.tsx`, `project-view-notice.tsx`,
-  `project-item-list.tsx` (a `SectionList`), `project-group-header.tsx`, `project-item-row.tsx` and
-  `use-folded-groups.ts` are the pieces `project-board-view.tsx` wires.
+  `project-board.ts` and `project-views.ts` are the pure logic; `project-view-tabs.tsx`, `project-view-notice.tsx`,
+  `project-item-list.tsx` (a `SectionList`), `project-group-header.tsx`, `project-item-row.tsx`,
+  `use-folded-groups.ts`, and the kanban (`project-view-body.tsx` picks it, then `project-kanban.tsx`,
+  `project-kanban-compact.tsx`, `project-board-card.tsx`, `project-kanban.styles.ts`) are the pieces
+  `project-board-view.tsx` wires.
 - The generic cache and rate-limit accounting: `server/cache/cache.ts` and
   `server/github/rate-limit.ts`; every feature-specific cache instance (`boardCache`,
   `detailsCache`, `labelsCache`, `projectIndexCache`, …) lives beside the handler that owns it.
@@ -226,11 +228,40 @@ a field's value off an item. The rules worth knowing:
   gives one list and a note, not an error; so does a field id the view names that the project no
   longer has. An allowlist, because the complement would group every item of an unknown kind under a
   single "No <field>" with no note.
-- **A board view is a list grouped by its column field** until there is a kanban layout, with a note.
+- **A board view is drawn by `buildBoard`** (see "Projects: kanban"); it is the grouped list only when that returns `null`.
 - **Any change to the project answer's shape bumps the `Cache` name suffix** (`project-v3` →
   `project-v4`), because a cached entry of the old shape would parse as an empty project for up to
   five minutes. The old file stays on disk, unread.
 - A `SectionList` must not sit inside a `ScrollView`, so the notices are its header.
+
+## Projects: kanban
+
+`client/lib/project-board.ts` turns a `BOARD_LAYOUT` view into columns by swimlanes of cards;
+`project-view-body.tsx` draws it, or the grouped list when `buildBoard` returns `null` (no column
+field, or one that cannot be grouped by).
+
+- **`bucketItems` (in `project-grouping.ts`) groups for both the list and the board.** They must group
+  identically, so there is one copy. The input is already sorted, which is how a cell keeps the
+  view's sort.
+- **Empty columns are drawn only for a single select**, from its options: that is the one field type
+  whose full list of values the project hands us. Any other field (milestone, iteration…) gets a
+  column per value present, with a note; drawing its empty ones would mean fetching the
+  configuration. A "No <field>" column exists only when some item lacks the value.
+- **Columns and lanes share one horizontal scroller** with the lanes in a vertical `FlatList` inside
+  it, so the columns stay lined up across lanes and the header row scrolls with them. The board's
+  width is set inline and its style is `flexGrow: 0, flexShrink: 0` (not `flex: 1`, which sets the
+  flex-basis to 0 and makes the browser ignore the width, so columns past the window cannot be
+  scrolled to); the content container is `flexGrow: 1`. If that misbehaves
+  on RN web, the fallbacks are a `ScrollView` of lanes each with its own horizontal scroller, then
+  the compact layout on wide windows.
+- **A cell shows `CARDS_PER_CELL` cards and a Show more button** rather than virtualising inside
+  every cell, which would nest a virtualised list in a virtualised list. The count is local state in
+  `ProjectKanban`, and the body is keyed by view id, so it resets when the tab changes.
+- **A card leaves out the column and lane fields**: where it sits already says them.
+- **Compact is one column at a time** behind chips, drawn as the plain item list (a `SectionList`,
+  lanes as folding sections). Stacked columns would be one long list in which the columns lose their
+  meaning. Folded lane keys are shared with the wide layout, so a lane stays folded across a resize.
+- **No option colours.** GitHub sends names (`GRAY`, `YELLOW`), and the theme has no hex for them.
 
 ## The cache module
 

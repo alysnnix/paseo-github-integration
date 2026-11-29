@@ -27,7 +27,7 @@ export function columnWidthOf(field: ProjectField): number {
  * `merged` borrows the accent colour rather than inventing a purple the theme
  * does not expose: the six status/accent tokens are what a plugin gets.
  */
-function itemGlyph(item: ProjectItem, colors: ThemeColors): { name: string; color: string } {
+export function itemGlyph(item: ProjectItem, colors: ThemeColors): { name: string; color: string } {
   if (item.kind === "draft") return { name: "FileText", color: colors.foregroundMuted };
   if (item.kind === "pull-request") {
     if (item.state === "merged") return { name: "GitMerge", color: colors.accent };
@@ -50,12 +50,12 @@ export function rowFieldsOf(visibleFieldIds: readonly string[], fields: readonly
 }
 
 /** `repo` out of `owner/repo`: the owner is the same for most of a project and costs width. */
-function shortRepository(repository: string | null): string {
+export function shortRepository(repository: string | null): string {
   return repository === null ? "" : (repository.split("/")[1] ?? repository);
 }
 
 /** A label as a small chip: its own colour is data from GitHub, its text a theme colour. */
-function LabelChip({ styles, name, color }: { styles: ProjectsStyles; name: string; color: string }) {
+export function LabelChip({ styles, name, color }: { styles: ProjectsStyles; name: string; color: string }) {
   return (
     <View style={styles.labelChip}>
       <View style={[styles.labelDot, color === "" ? null : { backgroundColor: `#${color}` }]} />
@@ -99,7 +99,7 @@ function FieldCell({
 }
 
 /** What a screen reader hears for a row: the title, then each shown field as "Name: value". */
-function describeRow(item: ProjectItem, shown: readonly ProjectField[]): string {
+export function describeRow(item: ProjectItem, shown: readonly ProjectField[]): string {
   const parts = [item.title];
   for (const field of shown) {
     const value = fieldValueOf(item, field);

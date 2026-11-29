@@ -3,11 +3,8 @@ import { Icon } from "@getpaseo/plugin/client/react-native";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
-import { buildSections } from "../lib/project-grouping";
 import { githubUrlFor, itemsInView, selectView, viewItemCount } from "../lib/project-views";
-import { ProjectItemList } from "./project-item-list";
-import { rowFieldsOf } from "./project-item-row";
-import { ProjectViewNotice } from "./project-view-notice";
+import { ProjectViewBody } from "./project-view-body";
 import { ProjectViewTabs } from "./project-view-tabs";
 import type { ProjectsStyles } from "./projects.styles";
 import { useFoldedGroups } from "./use-folded-groups";
@@ -51,14 +48,6 @@ export function ProjectBoardView({
   const inView = useMemo(
     () => (detail === null ? [] : itemsInView(detail.items, view)),
     [detail, view],
-  );
-  const { sections, notes } = useMemo(
-    () => buildSections(inView, fields, view),
-    [inView, fields, view],
-  );
-  const shown = useMemo(
-    () => (view === null ? [] : rowFieldsOf(view.visibleFieldIds, fields)),
-    [view, fields],
   );
   const counts = useMemo(() => {
     const byView = new Map<string, number>();
@@ -129,31 +118,26 @@ export function ProjectBoardView({
             selectedId={view === null ? null : view.id}
             onSelect={setSelectedId}
           />
-          <ProjectItemList
+          <ProjectViewBody
+            key={view === null ? "" : view.id}
             theme={theme}
             styles={styles}
             compact={compact}
-            sections={sections}
-            shown={shown}
+            view={view}
+            fields={fields}
+            items={inView}
             showRepository={manyRepositories}
             collapsed={collapsed}
-            empty={shownTotal === 0 ? "This project has no items." : "Nothing in this view."}
-            onToggle={toggle}
-            onOpenUrl={onOpenUrl}
-            header={
-              <ProjectViewNotice
-                styles={styles}
-                view={view}
-                viewsError={detail === null ? null : detail.viewsError}
-                truncatedNote={
-                  detail !== null && detail.truncated
-                    ? `Showing ${shownTotal} of ${detail.totalCount} items.`
-                    : null
-                }
-                extraNotes={notes}
-                onOpenOnGitHub={() => githubUrl !== "" && onOpenUrl(githubUrl)}
-              />
+            emptyText={shownTotal === 0 ? "This project has no items." : "Nothing in this view."}
+            viewsError={detail === null ? null : detail.viewsError}
+            truncatedNote={
+              detail !== null && detail.truncated
+                ? `Showing ${shownTotal} of ${detail.totalCount} items.`
+                : null
             }
+            onToggle={toggle}
+            onOpenOnGitHub={() => githubUrl !== "" && onOpenUrl(githubUrl)}
+            onOpenUrl={onOpenUrl}
           />
         </>
       )}

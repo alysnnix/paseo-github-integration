@@ -16,7 +16,7 @@ export interface Section {
 }
 
 /** How a value orders and groups: a number or a string, compared numerically-aware. */
-type Rank = number | string;
+export type Rank = number | string;
 
 interface GroupKey {
   key: string;
@@ -24,7 +24,7 @@ interface GroupKey {
   rank: Rank;
 }
 
-const EMPTY_KEY = "\0empty";
+export const EMPTY_KEY = "\0empty";
 
 function compareRank(a: Rank, b: Rank): number {
   if (typeof a === "number" && typeof b === "number") return a - b;
@@ -107,9 +107,12 @@ export function isGroupable(dataType: string): boolean {
 }
 
 /**
- * The field a view groups by. A board view makes its columns from one field
- * and may group rows by another; without a kanban layout it is shown as a list
- * grouped by its column field, falling back to its row field.
+ * The field a view's list is grouped by. A board view makes its columns from
+ * one field and may group rows by another; its kanban is built by
+ * `buildBoard`, and this is the list it falls back to when it cannot be. The
+ * field is the board's column field, or its row field when it has no column
+ * field; a column field that cannot be grouped by gives one list and a note,
+ * it does not fall through to the row field.
  */
 export function groupFieldOf(
   view: ProjectView,
@@ -123,8 +126,7 @@ export function groupFieldOf(
   if (!isGroupable(field.dataType)) {
     return { field: null, notes: [`Grouping by “${field.name}” isn't shown here.`] };
   }
-  const notes = board ? [`Board views are shown as a list grouped by ${field.name} for now.`] : [];
-  return { field, notes };
+  return { field, notes: [] };
 }
 
 /**
@@ -168,6 +170,51 @@ export function sortItems(
 }
 
 /**
+ * Puts the "No <field>" entry where `EMPTY_GROUP_FIRST` says, in the list it belongs to (a list's
+ * sections, a board's columns, a board's lanes): the one place that rule is written.
+ */
+export function placeEmpty<T>(list: T[], none: T): T[] {
+  if (EMPTY_GROUP_FIRST) list.unshift(none);
+  else list.push(none);
+  return list;
+}
+
+/** One group of items: what they share, how it ranks, and the items in the order they came. */
+interface Bucket {
+  key: string;
+  label: string;
+  rank: Rank;
+  items: ProjectItem[];
+}
+
+/**
+ * Splits already-sorted items into the groups of one field, ranked, plus the
+ * items with no value for it. Each group keeps the order the items came in, so
+ * a view's sort survives inside every group. Shared by the list's sections and
+ * the board's columns and lanes, which must group identically.
+ */
+export function bucketItems(
+  sorted: readonly ProjectItem[],
+  field: ProjectField,
+): { groups: Bucket[]; empty: ProjectItem[] } {
+  const byKey = new Map<string, Bucket>();
+  const empty: ProjectItem[] = [];
+  for (const item of sorted) {
+    const value = fieldValueOf(item, field);
+    const group = value === null ? null : groupKeyOf(value, field, item.repository);
+    if (group === null) {
+      empty.push(item);
+      continue;
+    }
+    const existing = byKey.get(group.key);
+    if (existing === undefined) byKey.set(group.key, { ...group, items: [item] });
+    else existing.items.push(item);
+  }
+  const groups = [...byKey.values()].sort((a, b) => compareRank(a.rank, b.rank) || compareRank(a.label, b.label));
+  return { groups, empty };
+}
+
+/**
  * A view's items as sections: sorted as the view sorts, then grouped by its
  * group field. Groups come in the field's own order (a single select's
  * options, a milestone's due date and title, …) with "No <field>" placed per
@@ -187,27 +234,10 @@ export function buildSections(
     return { sections: sorted.items.length === 0 ? [] : [{ key: "", label: "", items: sorted.items }], notes };
   }
 
-  const groups = new Map<string, { label: string; rank: Rank; items: ProjectItem[] }>();
-  const empty: ProjectItem[] = [];
-  for (const item of sorted.items) {
-    const value = fieldValueOf(item, field);
-    const group = value === null ? null : groupKeyOf(value, field, item.repository);
-    if (group === null) {
-      empty.push(item);
-      continue;
-    }
-    const existing = groups.get(group.key);
-    if (existing === undefined) groups.set(group.key, { label: group.label, rank: group.rank, items: [item] });
-    else existing.items.push(item);
-  }
-
-  const sections: Section[] = [...groups.entries()]
-    .sort(([, a], [, b]) => compareRank(a.rank, b.rank) || compareRank(a.label, b.label))
-    .map(([key, group]) => ({ key, label: group.label, items: group.items }));
+  const { groups, empty } = bucketItems(sorted.items, field);
+  const sections: Section[] = groups.map(({ key, label, items: inGroup }) => ({ key, label, items: inGroup }));
   if (empty.length > 0) {
-    const none: Section = { key: EMPTY_KEY, label: `No ${field.name}`, items: empty };
-    if (EMPTY_GROUP_FIRST) sections.unshift(none);
-    else sections.push(none);
+    placeEmpty(sections, { key: EMPTY_KEY, label: `No ${field.name}`, items: empty });
   }
   return { sections, notes };
 }

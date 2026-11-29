@@ -12,8 +12,7 @@ pin and a line to read before you move.
 ### Changed
 
 - **Projects no longer assume a field called Status.** Built-in fields are read by their type, so a
-  renamed Milestone field still works. Board views are shown as a list grouped by their column field
-  until there is a kanban layout, with a note saying so.
+  renamed Milestone field still works.
 - The project cache file is now `project-v3.json`, because the answer's shape changed (items carry
   their fields, and the Status columns are gone). The older `project.json` and `project-v2.json`
   are no longer read and can be deleted.
@@ -31,6 +30,11 @@ pin and a line to read before you move.
   (`items(query:)`), so it matches github.com exactly and the plugin parses no filter syntax. A tab
   shows its filter text and an item count; a filter GitHub could not run shows every item with a
   note, and a roadmap view is shown as a list with a link to it on GitHub.
+- **Board views as a kanban.** The view's column field gives the columns (every option of a single
+  select, empty ones included, as GitHub draws them), cards follow the view's sort, and the view's row
+  field gives collapsible swimlanes. A card shows the issue number, the title and the view's other
+  fields. A cell shows 20 cards and a Show more button. On a phone it is one column at a time behind
+  chips. It is read-only: no dragging or editing.
 - **Each view's own grouping and sort.** A tab groups and sorts as its saved view does, from the
   project's own fields: a single select in option order, a milestone by due date then title, a
   parent issue, an assignee, a date, a number. Groups fold, and the "No <field>" group is shown. On a

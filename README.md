@@ -82,10 +82,11 @@ inputs.paseo-github.url = "github:alysnnix/paseo-github-integration";
   itself and cannot log you in.
 - **Projects needs a scope `gh auth login` does not grant.** Without `read:project` the Projects
   tab shows the command to run instead of your boards.
-- **Saved views are lists.** A view's filter, grouping, sort and visible fields are reproduced; a
-  board is shown as a list grouped by its column field (no kanban yet) and a roadmap as a list.
-  Grouping by labels, reviewers or progress is not reproduced. A view with more matches than were
-  loaded shows the ones that were.
+- **Saved views are reproduced read-only.** A view's filter, grouping, sort, visible fields and its
+  table or board layout are; a roadmap is shown as a list. Nothing can be dragged or edited, a
+  board's option colours and per-view hidden columns are not shown, and a column field other than a
+  single select shows only the values that have items. Grouping by labels, reviewers or progress is
+  not reproduced. A view with more matches than were loaded shows the ones that were.
 - **A project board shows up to 1000 items.** It pages through them 100 at a time; past that, or
   if a later page fails, it says "Showing N of M items" and Open on GitHub has the rest.
 - **The board is a `state:open` search.** Closed issues and merged pull requests leave it; there is
