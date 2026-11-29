@@ -15,7 +15,13 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
 
-import { COLUMN_IDS, type PromptSet, type PromptSettings } from "./board";
+import {
+  COLUMN_IDS,
+  DEFAULT_BOARD_LIMIT,
+  MAX_BOARD_LIMIT,
+  type PromptSet,
+  type PromptSettings,
+} from "./board";
 
 /**
  * What the send dialog opens with, before the user changes it. Each one names
@@ -32,16 +38,6 @@ export const DEFAULT_PROMPTS: PromptSet = {
 const PROMPT_KEYS: readonly (keyof PromptSet)[] = COLUMN_IDS;
 
 /**
- * How the board is drawn, for this daemon's clients. Both fields survive the
- * surface unmounting on every workspace switch, which is what they are stored
- * for; neither means anything to the daemon.
- */
-/** What `board.load` fetches per search bucket unless the setting says otherwise. */
-export const DEFAULT_BOARD_LIMIT = 30;
-/** `board.load`'s own ceiling: GitHub's `search(first:)` and the checks query both stop at 100. */
-export const MAX_BOARD_LIMIT = 100;
-
-/**
  * The saved limit as a count `board.load` accepts. The document stores any
  * number so one a newer build wrote still parses; this is where it is made
  * safe: whole, and between 1 and the ceiling. Anything else is the default.
@@ -51,6 +47,11 @@ export function normalizeBoardLimit(value: unknown): number {
   return Math.min(MAX_BOARD_LIMIT, Math.max(1, Math.round(value)));
 }
 
+/**
+ * How the board is drawn, for this daemon's clients. Both fields survive the
+ * surface unmounting on every workspace switch, which is what they are stored
+ * for; neither means anything to the daemon.
+ */
 export const displaySettings = defineSettings({
   id: "display",
   scope: "host",

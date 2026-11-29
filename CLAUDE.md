@@ -534,6 +534,12 @@ paint go through the host's own store (`shared/settings.ts`'s `displaySettings` 
 | Host settings store, `shared/settings.ts` | `hiddenRepositories`, `detailWidthFraction`, `watchedOwners`, `relation`, `sort`, `boardLimit` (`display`); the prompt templates (`prompts`) | Read only to draw the board. `useSettings` puts them on the client with no round trip, and the host pushes an edit to every connected client. |
 | `$PASEO_HOME/plugins/github-board/settings.json` | `login`, the `launch` defaults | Handlers act on them: `gh` runs every query as that login, and `board.send-options` answers with those defaults. A settings document is readable from the client only. |
 
+**`boardLimit` is one more key on `display`, and that has a cost worth knowing.** Zod drops keys an
+object does not know, so an older client that saves `display` (the panel width, say) writes the
+document back without `boardLimit` and the limit quietly returns to 30. It only matters when clients
+of two different builds share one daemon; the document is not versioned up for it because raising
+`version` would make older clients read the whole document as invalid, which is worse.
+
 `relation` and `sort` are strings rather than enums for the same reason `hiddenRepositories` always
 was: a document saved by a newer build must still parse on an older one, and an id this build does
 not recognise falls back to a safe default on read rather than failing to parse at all.

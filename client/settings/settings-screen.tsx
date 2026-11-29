@@ -25,10 +25,9 @@ import { View } from "react-native";
 
 import type { PromptSettings } from "../../shared/board";
 import { saveLogin } from "../../shared/board";
+import { DEFAULT_BOARD_LIMIT, MAX_BOARD_LIMIT } from "../../shared/board";
 import {
-  DEFAULT_BOARD_LIMIT,
   displaySettings,
-  MAX_BOARD_LIMIT,
   normalizeBoardLimit,
   normalizePrompts,
   promptSettings,

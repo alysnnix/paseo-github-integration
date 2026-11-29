@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_BOARD_LIMIT, MAX_BOARD_LIMIT, normalizeBoardLimit } from "./settings";
+import { DEFAULT_BOARD_LIMIT, MAX_BOARD_LIMIT } from "./board";
+import { normalizeBoardLimit } from "./settings";
 
 describe("normalizeBoardLimit", () => {
   it("keeps a whole number in range", () => {
