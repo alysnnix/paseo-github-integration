@@ -138,6 +138,34 @@ export function buildProjectsStyles(
     itemRowSpaced: { marginTop: 6 },
     itemTitle: { color: colors.foreground, fontSize: 13, flex: 1, flexShrink: 1 },
     itemMeta: { color: colors.foregroundMuted, fontSize: 12 },
+
+    // --- A project's saved views, as tabs ---
+    tabBar: { borderBottomWidth: 1, borderBottomColor: colors.border },
+    tabRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: compact ? 12 : 20,
+      paddingVertical: compact ? 8 : 6,
+    },
+    tab: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      minHeight: compact ? 32 : 28,
+      paddingHorizontal: 12,
+      borderRadius: 6,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    tabActive: { backgroundColor: colors.surface1, borderColor: colors.accent },
+    tabLabel: { color: colors.foregroundMuted, fontSize: 13 },
+    tabLabelActive: { color: colors.foreground, fontSize: 13, fontWeight: "600" },
+    tabCount: { color: colors.foregroundMuted, fontSize: 12 },
+    noticeBox: { gap: 4 },
+    notice: { color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 },
+    noticeMono: { color: colors.foregroundMuted, fontSize: 12, fontFamily: MONOSPACE },
+    linkLabel: { color: colors.accent, fontSize: 12, fontWeight: "600" },
   });
 }
 

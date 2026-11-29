@@ -21,6 +21,12 @@ you are about to touch one of the following, this is where it actually lives.
   `server/board/issues.ts`, `pull-requests.ts` and `discussions.ts`, orchestrated by
   `server/board/handler.ts`.
 - Checks on open pull requests: `server/board/checks.ts`, called only from `pull-requests.ts`.
+- One project's items and views: `server/projects/single.ts` runs the page walk
+  (`server/projects/paginate.ts`, `MAX_PROJECT_ITEMS`) and `project-views.ts` side by side;
+  `project-query.ts` holds the GraphQL strings and `project-items.ts` the item mapping; the
+  contracts are in `shared/projects.ts`. On the client, `use-project-query.tsx` is the fetch,
+  `client/lib/project-views.ts` the pure view logic, and `project-view-tabs.tsx`,
+  `project-view-notice.tsx` and `project-item-list.tsx` the pieces `project-board-view.tsx` wires.
 - The generic cache and rate-limit accounting: `server/cache/cache.ts` and
   `server/github/rate-limit.ts`; every feature-specific cache instance (`boardCache`,
   `detailsCache`, `labelsCache`, `projectIndexCache`, …) lives beside the handler that owns it.
@@ -164,6 +170,34 @@ The three counts still render as one grouped pill leading the row's trailing gro
 `client/board/item-row.tsx`, with the same `✓ ✕ ●` glyphs and the same colour split — danger for
 failed, accent for still running, muted for passed — because the glyph carries the meaning where
 colour cannot.
+
+## Projects: saved views
+
+A project's tabs are its saved views (`views(first: 50)`). Each view's `filter` is **run by GitHub**,
+not parsed here: `ProjectV2.items(query:)` takes the web UI's own filter syntax, pages with `after:`,
+and returns project-item ids at about one GraphQL point per 100. `project-views.ts` sends the
+distinct filters as aliased `items(query: $qN)` fields (at most ten per call) and the client keeps the
+items whose `itemId` came back. Things that are easy to get wrong:
+
+- **Filters are `-f` variables, never `-F`, never text in the query.** `-F` reads `@path` as a file
+  and types `true` or `12`; a filter is user-authored and can hold quotes and braces.
+- **A view's answer is project-item ids (`PVTI_…`), not the issue's id.** `ProjectItem.itemId` is the
+  former, `ProjectItem.id` the latter.
+- **GitHub does not error on a bad filter; it matches nothing.** So a view's filter text is shown
+  above its list, which is the only way to tell a wrong filter from an empty view.
+- **A filter that could not run shows every item** (`itemIds: null` plus `filterError`): showing
+  more is the safe way to be wrong. The same holds for a view with no filter.
+- **Views run beside the item pages, never after them, and never throw:** a failure becomes
+  `viewsError` and the project still loads. An answer with a *transient* failure (the views call, a
+  call for a filter, a lost page of matches) stays out of `projectCache`, which is named `project-v2`
+  because the old shape had no `views` and no `itemId`; an error GitHub pinned on a filter is cached,
+  since it fails the same way every time and refetching the project would only cost.
+- **The walks that follow a filter's first page run one after another within a chunk of filters**, so a
+  project with many busy views does not start dozens of `gh` processes at once into GitHub's
+  concurrency limit. `loadProjectViews` takes the GraphQL runner as a parameter (`gh` by default) so
+  this orchestration is tested with a fake.
+- **Grouping, sorting and layouts are not reproduced.** A view chooses items; they are always listed
+  by Status.
 
 ## The cache module
 

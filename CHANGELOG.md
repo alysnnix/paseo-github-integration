@@ -9,6 +9,30 @@ pin and a line to read before you move.
 
 ## [Unreleased]
 
+### Changed
+
+- The project cache file is now `project-v2.json`, because the answer grew views and each item grew
+  a project-item id. The old `project.json` is no longer read and can be deleted.
+
+### Fixed
+
+- **A project with more than 100 items lost the rest.** `board.project` asked for `items(first: 100)`
+  once and never followed `endCursor`, so a larger project showed its first hundred cards and said
+  nothing. It now pages through every item, up to 1000. A later page that fails is retried once, and
+  if it fails again the reason is written to the plugin log, not swallowed.
+
+### Added
+
+- **A project's saved views as tabs.** Each tab runs the view's own filter through GitHub
+  (`items(query:)`), so it matches github.com exactly and the plugin parses no filter syntax. A tab
+  shows its filter text and an item count; a filter GitHub could not run shows every item with a
+  note, and a roadmap view is shown as a list with a link to it on GitHub. Items inside a tab are
+  still grouped by Status; a view only chooses which items.
+- **Refresh on a project's board**, and a client cache for it: reopening a project within five
+  minutes renders at once instead of fetching again, the same as the main board.
+- **A notice when a project is cut short**: "Showing N of M items", for a project past the 1000-item
+  cap or one whose later pages failed. A partial result is never cached.
+
 ## [1.0.1] — 2026-09-12
 
 ### Changed
