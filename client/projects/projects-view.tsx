@@ -7,11 +7,12 @@
  */
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import type { JSX } from "react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ProjectBoardView } from "./project-board-view";
 import { ProjectsListView } from "./projects-list-view";
 import { buildProjectsStyles } from "./projects.styles";
+import { useProjectMemory } from "./use-project-memory";
 
 /** Which project's own board is open, or `null` for the list. */
 interface ProjectTarget {
@@ -37,6 +38,17 @@ export function ProjectsView(props: {
   const { theme, layout, login, owners, onOpenUrl } = props;
   const styles = useMemo(() => buildProjectsStyles(theme, layout), [theme, layout]);
   const [target, setTarget] = useState<ProjectTarget | null>(null);
+  const memory = useProjectMemory();
+
+  // Reopen the project the tab was left on, once, when what it remembers has
+  // loaded. A project the user has already picked in the meantime wins.
+  const restored = useRef(false);
+  const { ready, lastProject } = memory;
+  useEffect(() => {
+    if (restored.current || !ready) return;
+    restored.current = true;
+    if (lastProject !== null) setTarget((current) => current ?? lastProject);
+  }, [ready, lastProject]);
 
   if (target !== null) {
     return (
@@ -46,8 +58,13 @@ export function ProjectsView(props: {
         compact={layout.compact}
         owner={target.owner}
         number={target.number}
+        initialViewId={memory.viewIdFor(target.owner, target.number)}
+        onViewChange={(viewId) => memory.rememberTab(target.owner, target.number, viewId)}
         onOpenUrl={onOpenUrl}
-        onClose={() => setTarget(null)}
+        onClose={() => {
+          setTarget(null);
+          memory.forget();
+        }}
       />
     );
   }
@@ -58,7 +75,10 @@ export function ProjectsView(props: {
       styles={styles}
       login={login}
       owners={owners}
-      onOpenProject={(owner, number) => setTarget({ owner, number })}
+      onOpenProject={(owner, number) => {
+        setTarget({ owner, number });
+        memory.remember(owner, number);
+      }}
     />
   );
 }

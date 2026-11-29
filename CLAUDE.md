@@ -234,6 +234,29 @@ a field's value off an item. The rules worth knowing:
   five minutes. The old file stays on disk, unread.
 - A `SectionList` must not sit inside a `ScrollView`, so the notices are its header.
 
+## Projects: what the tab remembers
+
+`shared/project-settings.ts` is a third settings document, `projects`, registered in `index.server.ts`.
+`client/projects/use-project-memory.ts` reads and saves it; `projects-view.tsx` restores the last
+project and `project-board-view.tsx` reports the tab.
+
+- **It is not more keys on `display`, on purpose.** Zod drops keys an object does not know, so an older
+  client saving `display` (`commitWidth`, say) would silently erase keys a newer build added, and
+  raising `display`'s `version` would make older clients read it as invalid. An older build never
+  registers `projects`, so it cannot touch it. Any new per-project state goes here.
+- **Restoring happens once per mount**, when the document is ready: `target` is set from `lastProject`
+  unless the user already picked a project. Back to the list calls `forget` (clears `lastProject`, keeps
+  each project's `lastViewId`). The mode switcher still resets to Pull requests; only Projects
+  remembers.
+- **A remembered view id that no longer exists falls back to the first view** (`selectView`), so a view
+  deleted on GitHub never shows an empty tab.
+- **`byProject` is pruned to `MAX_REMEMBERED_PROJECTS` (50) by `seenAt`** on every write
+  (`pruneProjects`); `seenAt` is passed in by the caller, so the helpers stay pure and testable.
+- **Writes are queued** (`use-project-memory.ts`): two in quick succession would both read the same
+  revision and the second would be refused. Each runs after the last, applies its change to the values
+  shown *then*, retries once if refused, and is dropped with a warning if it still fails: what is
+  remembered is a convenience and the screen already shows the user's choice.
+
 ## Projects: group and sort overrides
 
 `client/lib/project-overrides.ts` holds the pure part, `use-view-overrides.ts` the state, and
@@ -722,6 +745,7 @@ paint go through the host's own store (`shared/settings.ts`'s `displaySettings` 
 | Where | What | Why there |
 | --- | --- | --- |
 | Host settings store, `shared/settings.ts` | `hiddenRepositories`, `detailWidthFraction`, `watchedOwners`, `relation`, `sort` (`display`); the prompt templates (`prompts`) | Read only to draw the board. `useSettings` puts them on the client with no round trip, and the host pushes an edit to every connected client. |
+| Host settings store, `shared/project-settings.ts` | `lastProject`, and per project `lastViewId`, `viewOrder`, `seenAt` (`projects`) | What the Projects tab remembers. Its own document, not more keys on `display`: see below. |
 | `$PASEO_HOME/plugins/github-board/settings.json` | `login`, the `launch` defaults | Handlers act on them: `gh` runs every query as that login, and `board.send-options` answers with those defaults. A settings document is readable from the client only. |
 
 `relation` and `sort` are strings rather than enums for the same reason `hiddenRepositories` always

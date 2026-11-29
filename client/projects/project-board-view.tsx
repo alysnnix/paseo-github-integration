@@ -35,6 +35,8 @@ export function ProjectBoardView({
   compact,
   owner,
   number,
+  initialViewId,
+  onViewChange,
   onOpenUrl,
   onClose,
 }: {
@@ -43,6 +45,9 @@ export function ProjectBoardView({
   compact: boolean;
   owner: string;
   number: number;
+  /** The tab the project was left on, if it is remembered; a view since deleted falls back to the first. */
+  initialViewId: string | null;
+  onViewChange: (viewId: string) => void;
   onOpenUrl: (url: string) => void;
   onClose: () => void;
 }) {
@@ -60,7 +65,7 @@ export function ProjectBoardView({
 
   // The picked view's id. `selectView` resolves it on every render, so a view
   // that vanished after Refresh falls back to the first instead of to nothing.
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialViewId);
   const views = detail?.views ?? [];
   const view = selectView(views, selectedId);
 
@@ -135,7 +140,10 @@ export function ProjectBoardView({
             views={views}
             counts={counts}
             selectedId={view === null ? null : view.id}
-            onSelect={setSelectedId}
+            onSelect={(id) => {
+              setSelectedId(id);
+              onViewChange(id);
+            }}
           />
           <View style={controls.row}>
             <ProjectSearchBox theme={theme} controls={controls} query={query} onChange={setQuery} />

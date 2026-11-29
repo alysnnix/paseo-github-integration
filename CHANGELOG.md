@@ -30,6 +30,10 @@ pin and a line to read before you move.
 
 ### Added
 
+- **The Projects tab reopens where you left it.** Switch to another tab or workspace and back, and it
+  opens the project you were on, on the view you were on, instead of the list. Back to the list forgets
+  the project (but not which view each project was last on). The 50 most recently opened projects are
+  remembered. This lives in its own settings document, `projects`.
 - **Group and sort the open view for now.** Two menus beside the search box, Group (Swimlanes on a
   board) and Sort, choose from the project's own fields, with an ascending/descending toggle and a
   Reset. A changed control is outlined so it is clear it no longer matches the saved view. It only
