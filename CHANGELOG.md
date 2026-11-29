@@ -9,6 +9,14 @@ pin and a line to read before you move.
 
 ## [Unreleased]
 
+### Added
+
+- **How many items each list fetches is a setting.** Settings → Plugins → GitHub board has an "Items
+  per list" box, from 1 to 100 (it was fixed at 30; GitHub's search and the checks query both stop at
+  100). The board shows the most recently updated items, so a bigger number reaches further back at the
+  cost of a heavier refresh. Changing it refetches the board, and a label edit or merge patches the
+  board on screen: the client's board query key now includes the limit.
+
 ## [1.0.1] — 2026-09-12
 
 ### Changed
