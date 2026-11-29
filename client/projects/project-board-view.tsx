@@ -9,17 +9,19 @@ import { githubUrlFor, itemsInView, selectView, viewItemCount } from "../lib/pro
 import { buildControlsStyles } from "./project-controls.styles";
 import { ProjectSearchBox } from "./project-search-box";
 import { ProjectViewControls } from "./project-view-controls";
-import type { ProjectItem } from "../../shared/projects";
+import type { ProjectItem, ProjectView } from "../../shared/projects";
 import { ProjectViewBody } from "./project-view-body";
 import { ProjectViewTabs } from "./project-view-tabs";
 import type { ProjectsStyles } from "./projects.styles";
 import { useFoldedGroups } from "./use-folded-groups";
 import { useProjectQuery } from "./use-project-query";
 import { useProjectSearch } from "./use-project-search";
+import { useTabOrder } from "./use-tab-order";
 import { useViewOverrides } from "./use-view-overrides";
 
 /** A stable empty list for the search hook while the project is loading. */
 const NO_ITEMS: readonly ProjectItem[] = [];
+const NO_VIEWS: readonly ProjectView[] = [];
 
 /**
  * One project rendered as its own board: its saved views as tabs (each runs
@@ -36,7 +38,9 @@ export function ProjectBoardView({
   owner,
   number,
   initialViewId,
+  savedOrder,
   onViewChange,
+  onOrderChange,
   onOpenUrl,
   onClose,
 }: {
@@ -47,7 +51,10 @@ export function ProjectBoardView({
   number: number;
   /** The tab the project was left on, if it is remembered; a view since deleted falls back to the first. */
   initialViewId: string | null;
+  /** The tab order the user set for this project (view ids), or empty for GitHub's. */
+  savedOrder: readonly string[];
   onViewChange: (viewId: string) => void;
+  onOrderChange: (order: string[]) => void;
   onOpenUrl: (url: string) => void;
   onClose: () => void;
 }) {
@@ -66,7 +73,8 @@ export function ProjectBoardView({
   // The picked view's id. `selectView` resolves it on every render, so a view
   // that vanished after Refresh falls back to the first instead of to nothing.
   const [selectedId, setSelectedId] = useState<string | null>(initialViewId);
-  const views = detail?.views ?? [];
+  const tabs = useTabOrder(detail === null ? NO_VIEWS : detail.views, savedOrder, onOrderChange);
+  const views = tabs.ordered;
   const view = selectView(views, selectedId);
 
   const fields = detail?.fields ?? [];
@@ -136,14 +144,20 @@ export function ProjectBoardView({
       ) : (
         <>
           <ProjectViewTabs
+            theme={theme}
             styles={styles}
+            controls={controls}
             views={views}
             counts={counts}
             selectedId={view === null ? null : view.id}
+            custom={tabs.custom}
             onSelect={(id) => {
               setSelectedId(id);
               onViewChange(id);
             }}
+            onMove={tabs.move}
+            onPlace={tabs.place}
+            onReset={tabs.reset}
           />
           <View style={controls.row}>
             <ProjectSearchBox theme={theme} controls={controls} query={query} onChange={setQuery} />

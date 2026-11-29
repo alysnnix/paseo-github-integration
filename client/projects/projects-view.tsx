@@ -59,6 +59,8 @@ export function ProjectsView(props: {
         owner={target.owner}
         number={target.number}
         initialViewId={memory.viewIdFor(target.owner, target.number)}
+        savedOrder={memory.viewOrderFor(target.owner, target.number)}
+        onOrderChange={(order) => memory.rememberOrder(target.owner, target.number, order)}
         onViewChange={(viewId) => memory.rememberTab(target.owner, target.number, viewId)}
         onOpenUrl={onOpenUrl}
         onClose={() => {

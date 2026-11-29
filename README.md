@@ -41,7 +41,8 @@ Send to chat and Open on GitHub actions, and the rendered body.](images/detail-p
 views as tabs, each filtered by GitHub as on github.com, and grouped, sorted and shown with the
 fields the view is saved with. Pressing an item opens it in the detail panel, as a card on the board
 does, and a search box narrows the open view. Group and Sort menus change how the open view is shown
-for now, without touching the saved view on GitHub. The tab reopens on the project and view you left. Projects need a scope `gh auth login` does not grant, so a token without it gets the
+for now, without touching the saved view on GitHub. The tab reopens on the project and view you left, and the view tabs can be reordered (the order is
+the plugin's own and never changes GitHub). Projects need a scope `gh auth login` does not grant, so a token without it gets the
 command to run and a button to copy it, rather than an error.
 
 ## Install

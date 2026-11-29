@@ -34,6 +34,15 @@ export function buildControlsStyles(theme: PluginSurfaceProps["theme"], compact:
       color: colors.foreground,
       fontSize: 13,
     },
+    // The tab row beside its Reorder menu. Above the controls row, so the menu drops over the list.
+    tabBarRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      zIndex: 30,
+      paddingRight: compact ? 12 : 20,
+    },
+    tabScroll: { flex: 1 },
+    tabDragging: { opacity: 0.85, zIndex: 40 },
     menuAnchor: { position: "relative" },
     menuButton: {
       flexDirection: "row",
@@ -51,9 +60,10 @@ export function buildControlsStyles(theme: PluginSurfaceProps["theme"], compact:
     menu: {
       position: "absolute",
       top: "100%",
-      left: 0,
       marginTop: 4,
       minWidth: compact ? 240 : 200,
+      // Never wider than a phone: a long label ellipsizes instead of running off the screen.
+      maxWidth: 300,
       maxHeight: compact ? 360 : 300,
       backgroundColor: colors.surface0,
       borderWidth: 1,
@@ -62,6 +72,13 @@ export function buildControlsStyles(theme: PluginSurfaceProps["theme"], compact:
       overflow: "hidden",
       zIndex: 20,
     },
+    // Which edge the list hangs from. Set one of these, never both: an undefined style
+    // value does not override an earlier one on the web renderer, so "left: undefined"
+    // leaves the old left in place and the list runs off the right edge.
+    menuLeft: { left: 0 },
+    menuRight: { right: 0 },
+    // The grip a tab is dragged by.
+    tabGrip: { paddingRight: 2, paddingVertical: 2, marginLeft: -4, justifyContent: "center", alignItems: "center" },
     menuRow: {
       flexDirection: "row",
       alignItems: "center",

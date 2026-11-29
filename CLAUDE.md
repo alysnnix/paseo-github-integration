@@ -234,6 +234,45 @@ a field's value off an item. The rules worth knowing:
   five minutes. The old file stays on disk, unread.
 - A `SectionList` must not sit inside a `ScrollView`, so the notices are its header.
 
+## Projects: reordering the view tabs
+
+`client/lib/tab-order.ts` (pure), `use-tab-order.ts`, `use-tab-drag.ts` and `project-view-tabs.tsx`. The
+order is `viewOrder` in the `projects` settings document, per project, and is **never written to
+GitHub**: it is the plugin's own.
+
+- **`orderViews(views, saved)`**: saved ids that still exist first, in order; views it has not seen
+  follow in GitHub's order; a deleted view's id is skipped. An empty saved order is GitHub's order, so
+  "Reset" saves `[]`.
+- **Three ways in, one result.** A drag (`useTabDrag` → `dropIndex` → `reorder`), the Reorder menu
+  (`moveView` on the selected tab, plus Reset) and the `moveLeft` / `moveRight` accessibility actions
+  all end in `onChange(newOrder)`. The menu and the actions are what a phone, a keyboard and a screen
+  reader use, since a drag needs a pointer.
+- **A grip on each tab is the drag surface, not the tab.** A tab is itself a pressable button inside a
+  scrolling row, and a drag negotiated against those (a 8 px threshold on the tab) never started; the
+  grip claims the gesture the moment it is touched, as the panel's resize handle does, and then refuses
+  to be taken over (`onPanResponderTerminationRequest: () => false`). It is hidden from screen readers,
+  which have the Move left / Move right actions. On web `trackPointerOnDocument` (now with a `cursor`
+  argument, `"grabbing"` here) keeps it alive past the row. The dragged tab follows the pointer; the
+  tabs it passes slide aside while dragging (`liveShifts`: each other tab moves one slot, the dragged
+  tab's width plus the gap, towards where it was), so the new order is visible before the drop. Moves
+  are instant, not animated. One source drives the position: the document tracker on web, the responder
+  on native, because two that disagree by a pixel make the tab twitch. A drop where it started saves
+  nothing. A tab's centre is measured from `onLayout`, relative to the scroll content.
+- **A change shows at once** (`useTabOrder`'s `pending`): the saved order only arrives after the
+  settings round trip, and showing only that would snap a dropped tab back and then jump. The new
+  order is held until the saved one changes; a refused save still shows what the user chose.
+- **A drag ends exactly once** (`active` in `useTabDrag`): the tracker's stop function calls `onEnd`,
+  and the responder's release can follow a pointer-up, so without the guard a drop ran twice and the
+  second save was refused. Unmounting mid-drag releases the listeners and the grabbing cursor and
+  drops nothing.
+- **A menu hangs from one edge, set by one style.** `menuLeft` or `menuRight`, never `left: undefined`
+  to cancel the other: an undefined style value does not override an earlier one on the web renderer,
+  so the Reorder menu ran off the right edge until this was split.
+- **The responders are cached per tab id** and read refs only, so they never close over stale props.
+- **The tab bar sits above the controls row (`zIndex` 30 against 10)** so the Reorder menu drops over the
+  list. The new styles live in `project-controls.styles.ts` because `projects.styles.ts` is at the
+  complexity limit.
+
 ## Projects: what the tab remembers
 
 `shared/project-settings.ts` is a third settings document, `projects`, registered in `index.server.ts`.

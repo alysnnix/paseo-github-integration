@@ -23,6 +23,7 @@ export function ProjectControlMenu({
   open,
   options,
   selectedId,
+  alignRight,
   onToggle,
   onSelect,
 }: {
@@ -33,6 +34,8 @@ export function ProjectControlMenu({
   open: boolean;
   options: readonly MenuOption[];
   selectedId: string;
+  /** Open the list towards the left, for a menu at the right edge of its row. */
+  alignRight?: boolean | undefined;
   onToggle: () => void;
   onSelect: (id: string) => void;
 }) {
@@ -50,7 +53,7 @@ export function ProjectControlMenu({
         </Text>
       </Pressable>
       {open ? (
-        <View style={controls.menu}>
+        <View style={[controls.menu, alignRight === true ? controls.menuRight : controls.menuLeft]}>
           <ScrollView>
             {options.map((option) => {
               const selected = option.id === selectedId;

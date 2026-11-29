@@ -6,6 +6,7 @@ import {
   pruneProjects,
   rememberProject,
   rememberView,
+  rememberViewOrder,
   type ProjectSettings,
 } from "./project-settings";
 
@@ -52,5 +53,14 @@ describe("remembering a project and a view", () => {
     expect(Object.keys(settings.byProject)).toHaveLength(50);
     expect(memoryOf(settings, "noe", 59).seenAt).not.toBe("");
     expect(settings.byProject[projectKey("noe", 0)]).toBeUndefined();
+  });
+});
+
+describe("rememberViewOrder", () => {
+  it("keeps the tab order per project, and an empty order means GitHub's", () => {
+    const ordered = rememberViewOrder(empty, "noe", 3, ["v2", "v1"], "1");
+    expect(memoryOf(ordered, "noe", 3).viewOrder).toEqual(["v2", "v1"]);
+    expect(memoryOf(ordered, "noe", 4).viewOrder).toEqual([]);
+    expect(memoryOf(rememberViewOrder(ordered, "noe", 3, [], "2"), "noe", 3).viewOrder).toEqual([]);
   });
 });

@@ -30,6 +30,11 @@ pin and a line to read before you move.
 
 ### Added
 
+- **Reorder a project's view tabs.** Drag a tab to a new place; or use the Reorder menu, which moves
+  the selected tab one place left or right and puts GitHub's order back (what a phone or a keyboard
+  uses); each tab also offers Move left / Move right as screen-reader actions. The order is the
+  plugin's own, kept per project and never written to GitHub; a view added on GitHub since joins at the
+  end, and a deleted one drops out.
 - **The Projects tab reopens where you left it.** Switch to another tab or workspace and back, and it
   opens the project you were on, on the view you were on, instead of the list. Back to the list forgets
   the project (but not which view each project was last on). The 50 most recently opened projects are

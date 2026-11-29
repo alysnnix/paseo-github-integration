@@ -8,7 +8,11 @@ import {
   projectSettings,
   rememberProject,
   rememberView,
+  rememberViewOrder,
 } from "../../shared/project-settings";
+
+/** A stable empty order, so a project with none saved does not look changed on every render. */
+const NO_ORDER: readonly string[] = [];
 
 /**
  * What the Projects tab remembers, as functions. Reading waits for the
@@ -28,6 +32,8 @@ export function useProjectMemory(): {
   ready: boolean;
   lastProject: { owner: string; number: number } | null;
   viewIdFor: (owner: string, number: number) => string | null;
+  viewOrderFor: (owner: string, number: number) => readonly string[];
+  rememberOrder: (owner: string, number: number, order: readonly string[]) => void;
   remember: (owner: string, number: number) => void;
   forget: () => void;
   rememberTab: (owner: string, number: number, viewId: string) => void;
@@ -61,6 +67,9 @@ export function useProjectMemory(): {
     ready: values !== null,
     lastProject: values === null ? null : values.lastProject,
     viewIdFor: (owner, number) => (values === null ? null : memoryOf(values, owner, number).lastViewId),
+    viewOrderFor: (owner, number) => (values === null ? NO_ORDER : memoryOf(values, owner, number).viewOrder),
+    rememberOrder: (owner, number, order) =>
+      save((current) => rememberViewOrder(current, owner, number, order, now())),
     remember: (owner, number) => save((current) => rememberProject(current, owner, number, now())),
     forget: () => save(forgetLastProject),
     rememberTab: (owner, number, viewId) => save((current) => rememberView(current, owner, number, viewId, now())),

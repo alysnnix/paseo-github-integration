@@ -96,3 +96,14 @@ export function rememberView(
 ): ProjectSettings {
   return withMemory(settings, owner, number, now, { lastViewId: viewId });
 }
+
+/** The user ordered the view tabs; an empty order goes back to GitHub's. */
+export function rememberViewOrder(
+  settings: ProjectSettings,
+  owner: string,
+  number: number,
+  order: readonly string[],
+  now: string,
+): ProjectSettings {
+  return withMemory(settings, owner, number, now, { viewOrder: [...order] });
+}
