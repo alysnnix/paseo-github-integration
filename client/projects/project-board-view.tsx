@@ -1,21 +1,13 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/react-native";
-import { useRpc } from "@getpaseo/plugin/client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 
 import type { ProjectItem } from "../../shared/board";
-import { loadProject } from "../../shared/board";
 import type { ProjectsStyles } from "./projects.styles";
+import { useProjectQuery } from "./use-project-query";
 
 type ThemeColors = PluginSurfaceProps["theme"]["colors"];
-
-/** What `loadProject` answered with, plus the reference it was asked for. */
-interface ProjectDetail {
-  title: string;
-  url: string;
-  columns: readonly { name: string; items: readonly ProjectItem[] }[];
-}
 
 /**
  * One item's leading glyph and colour, by what it is and where it stands.
@@ -37,10 +29,9 @@ function itemGlyph(item: ProjectItem, colors: ThemeColors): { name: string; colo
 /**
  * One project rendered as its own board: the columns GitHub's own project
  * view groups items into, folded down to the ones that hold something
- * unless every column is empty. Fetches on mount and on every `owner`/
- * `number` change, which in practice is "once": `ProjectsView` swaps this
- * for `ProjectsListView` on close rather than re-pointing it at another
- * project in place.
+ * unless every column is empty. Pages through every item (up to the server's
+ * cap, said so when it bites) and keeps the answer in the query cache, so
+ * reopening a project is instant until Refresh or `STALE_AFTER_MS`.
  */
 export function ProjectBoardView({
   theme,
@@ -57,31 +48,8 @@ export function ProjectBoardView({
   onOpenUrl: (url: string) => void;
   onClose: () => void;
 }) {
-  const fetchProject = useRpc(loadProject);
-
-  const [detail, setDetail] = useState<ProjectDetail | null>(null);
-  const [detailLoading, setDetailLoading] = useState(true);
-  const [detailError, setDetailError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let live = true;
-    setDetail(null);
-    setDetailError(null);
-    setDetailLoading(true);
-    fetchProject({ owner, number, force: false })
-      .then((result) => {
-        if (live) setDetail({ title: result.title, url: result.url, columns: result.columns });
-      })
-      .catch((cause: unknown) => {
-        if (live) setDetailError(cause instanceof Error ? cause.message : String(cause));
-      })
-      .finally(() => {
-        if (live) setDetailLoading(false);
-      });
-    return () => {
-      live = false;
-    };
-  }, [fetchProject, owner, number]);
+  const { project: detail, loading: detailLoading, refreshing, error: detailError, refresh } =
+    useProjectQuery(owner, number);
 
   /**
    * An empty column is not the interesting case, but a project with nothing
@@ -93,6 +61,11 @@ export function ProjectBoardView({
     const populated = detail.columns.filter((column) => column.items.length > 0);
     return populated.length === 0 ? detail.columns : populated;
   }, [detail]);
+
+  const shownCount = useMemo(
+    () => (detail === null ? 0 : detail.columns.reduce((sum, column) => sum + column.items.length, 0)),
+    [detail],
+  );
 
   const renderProjectItem = useCallback(
     (item: ProjectItem, spaced: boolean) => {
@@ -131,6 +104,19 @@ export function ProjectBoardView({
           {detail !== null && detail.title !== "" ? detail.title : "Project"}
         </Text>
         <View style={styles.headerSpacer} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Refresh project"
+          disabled={refreshing}
+          style={styles.iconButton}
+          onPress={() => void refresh()}
+        >
+          {refreshing ? (
+            <ActivityIndicator size="small" color={theme.colors.accent} />
+          ) : (
+            <Icon name="RefreshCw" size={16} color={theme.colors.foreground} />
+          )}
+        </Pressable>
         {detail !== null && detail.url !== "" ? (
           <Pressable
             accessibilityRole="button"
@@ -151,6 +137,11 @@ export function ProjectBoardView({
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.boardBody}>
+          {detail !== null && detail.truncated ? (
+            <Text style={styles.itemMeta}>
+              Showing {shownCount} of {detail.totalCount} items. Open on GitHub for the rest.
+            </Text>
+          ) : null}
           {visibleColumns.map((column) => (
             <View key={column.name === "" ? "\0no-status" : column.name} style={styles.group}>
               <Text style={styles.groupTitle}>{column.name === "" ? "No status" : column.name}</Text>

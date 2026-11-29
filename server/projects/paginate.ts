@@ -1,0 +1,72 @@
+/**
+ * How many items one project load collects. A project of a few hundred cards
+ * is common; one past this is rare enough that stopping and saying so beats an
+ * unbounded run of sequential `gh` calls (about a second each).
+ */
+export const MAX_PROJECT_ITEMS = 1000;
+
+/** One page of a GraphQL connection, already reduced to what paging needs. */
+export interface Page<T> {
+  nodes: T[];
+  hasNextPage: boolean;
+  endCursor: string | null;
+  /** The connection's own `totalCount`: every item, whether or not it was fetched. */
+  totalCount: number;
+}
+
+export interface Collected<T> {
+  nodes: T[];
+  totalCount: number;
+  /** More items exist than `nodes` holds, because of the cap or a failed page. */
+  truncated: boolean;
+  /** A later page failed or the cursor misbehaved: the result is partial, so it must not be cached. */
+  interrupted: boolean;
+}
+
+/**
+ * Walks a connection with `endCursor` until it has everything, hits `cap`, or
+ * a page fails. The first page failing is the caller's error: there is nothing
+ * to show. A later page failing keeps what was already fetched, because a
+ * board of 600 of 700 items with a notice is more use than an error screen.
+ * A cursor that comes back null or repeated would loop forever, so it ends the
+ * walk the same way.
+ */
+export async function collectPages<T>(
+  fetchPage: (cursor: string | null) => Promise<Page<T>>,
+  cap: number = MAX_PROJECT_ITEMS,
+): Promise<Collected<T>> {
+  const nodes: T[] = [];
+  const seenCursors = new Set<string>();
+  let cursor: string | null = null;
+  let totalCount = 0;
+
+  for (;;) {
+    let page: Page<T>;
+    try {
+      page = await fetchPage(cursor);
+    } catch (error) {
+      if (cursor === null) throw error;
+      return { nodes, totalCount, truncated: true, interrupted: true };
+    }
+
+    nodes.push(...page.nodes);
+    totalCount = page.totalCount;
+
+    if (nodes.length >= cap) {
+      return {
+        nodes: nodes.slice(0, cap),
+        totalCount,
+        truncated: nodes.length > cap || page.hasNextPage,
+        interrupted: false,
+      };
+    }
+    if (!page.hasNextPage) return { nodes, totalCount, truncated: false, interrupted: false };
+
+    const next = page.endCursor;
+    if (next === null || seenCursors.has(next)) {
+      return { nodes, totalCount, truncated: true, interrupted: true };
+    }
+    seenCursors.add(next);
+    cursor = next;
+  }
+}
