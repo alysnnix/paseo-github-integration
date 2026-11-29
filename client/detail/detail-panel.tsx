@@ -29,6 +29,7 @@ import { useItemComments } from "./use-item-comments";
 export function ItemDetailPanel({
   item,
   type,
+  reviewable,
   styles,
   accentColor,
   foregroundColor,
@@ -42,6 +43,8 @@ export function ItemDetailPanel({
 }: {
   item: BoardItem;
   type: ColumnId;
+  /** Whether approve and merge are offered; false for an item opened from Projects. */
+  reviewable: boolean;
   styles: Styles;
   accentColor: string;
   foregroundColor: string;
@@ -130,6 +133,7 @@ export function ItemDetailPanel({
           item={item}
           type={type}
           details={details}
+          allowReview={reviewable}
           styles={styles}
           acting={actions.acting}
           onApprove={actions.runApprove}
