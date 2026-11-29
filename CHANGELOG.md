@@ -13,7 +13,8 @@ pin and a line to read before you move.
 
 - **A project with more than 100 items lost the rest.** `board.project` asked for `items(first: 100)`
   once and never followed `endCursor`, so a larger project showed its first hundred cards and said
-  nothing. It now pages through every item, up to 1000.
+  nothing. It now pages through every item, up to 1000. A later page that fails is retried once, and
+  if it fails again the reason is written to the plugin log, not swallowed.
 
 ### Added
 

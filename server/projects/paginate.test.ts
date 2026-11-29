@@ -41,6 +41,29 @@ describe("collectPages", () => {
     expect(result).toEqual({ nodes: [1, 2], totalCount: 4, truncated: true, interrupted: true });
   });
 
+  it("retries a failed later page once before giving up", async () => {
+    let attempts = 0;
+    const result = await collectPages<number>(async (cursor) => {
+      if (cursor === null) return page([1], "a", 2);
+      attempts += 1;
+      if (attempts === 1) throw new Error("gh died");
+      return page([2], null, 2);
+    });
+    expect(attempts).toBe(2);
+    expect(result).toEqual({ nodes: [1, 2], totalCount: 2, truncated: false, interrupted: false });
+  });
+
+  it("does not retry the first page", async () => {
+    let calls = 0;
+    await expect(
+      collectPages<number>(async () => {
+        calls += 1;
+        throw new Error("no scope");
+      }),
+    ).rejects.toThrow("no scope");
+    expect(calls).toBe(1);
+  });
+
   it("throws when the first page fails", async () => {
     await expect(
       collectPages<number>(async () => {

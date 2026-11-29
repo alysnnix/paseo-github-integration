@@ -24,6 +24,25 @@ export interface Collected<T> {
 }
 
 /**
+ * One page, tried twice. A page after the first fails now and then for reasons
+ * that are gone a second later (a `gh` process that died, a dropped
+ * connection); one retry keeps that from cutting a board short. The first
+ * page is not retried: its failure is the caller's error, and often permanent
+ * (no scope, no such project).
+ */
+async function fetchPageOnce<T>(
+  fetchPage: (cursor: string | null) => Promise<Page<T>>,
+  cursor: string | null,
+): Promise<Page<T>> {
+  if (cursor === null) return fetchPage(cursor);
+  try {
+    return await fetchPage(cursor);
+  } catch {
+    return fetchPage(cursor);
+  }
+}
+
+/**
  * Walks a connection with `endCursor` until it has everything, hits `cap`, or
  * a page fails. The first page failing is the caller's error: there is nothing
  * to show. A later page failing keeps what was already fetched, because a
@@ -43,9 +62,11 @@ export async function collectPages<T>(
   for (;;) {
     let page: Page<T>;
     try {
-      page = await fetchPage(cursor);
+      page = await fetchPageOnce(fetchPage, cursor);
     } catch (error) {
       if (cursor === null) throw error;
+      // The caller sees a partial board and a notice; the reason belongs in the log.
+      console.warn(`[github-board] a page of project items failed: ${error instanceof Error ? error.message : String(error)}`);
       return { nodes, totalCount, truncated: true, interrupted: true };
     }
 
