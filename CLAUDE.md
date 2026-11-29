@@ -21,6 +21,16 @@ you are about to touch one of the following, this is where it actually lives.
   `server/board/issues.ts`, `pull-requests.ts` and `discussions.ts`, orchestrated by
   `server/board/handler.ts`.
 - Checks on open pull requests: `server/board/checks.ts`, called only from `pull-requests.ts`.
+- One project's items, fields and views: `server/projects/single.ts` runs the page walk
+  (`server/projects/paginate.ts`, capped at `DEFAULT_PROJECT_ITEM_CAP` from `shared/project-limits.ts`) and `project-views.ts` side by side;
+  `project-query.ts` holds the GraphQL strings, `project-items.ts` the item mapping and
+  `project-fields.ts` the field list; the contracts are in `shared/projects.ts`. On the client,
+  `use-project-query.tsx` is the fetch; `client/lib/project-field-values.ts`, `project-grouping.ts`
+  `project-board.ts` and `project-views.ts` are the pure logic; `project-view-tabs.tsx`, `project-view-notice.tsx`,
+  `project-item-list.tsx` (a `SectionList`), `project-group-header.tsx`, `project-item-row.tsx`,
+  `use-folded-groups.ts`, and the kanban (`project-view-body.tsx` picks it, then `project-kanban.tsx`,
+  `project-kanban-compact.tsx`, `project-board-card.tsx`, `project-kanban.styles.ts`) are the pieces
+  `project-board-view.tsx` wires.
 - The generic cache and rate-limit accounting: `server/cache/cache.ts` and
   `server/github/rate-limit.ts`; every feature-specific cache instance (`boardCache`,
   `detailsCache`, `labelsCache`, `projectIndexCache`, …) lives beside the handler that owns it.
@@ -165,6 +175,183 @@ The three counts still render as one grouped pill leading the row's trailing gro
 failed, accent for still running, muted for passed — because the glyph carries the meaning where
 colour cannot.
 
+## Projects: saved views
+
+A project's tabs are its saved views (`views(first: 50)`). Each view's `filter` is **run by GitHub**,
+not parsed here: `ProjectV2.items(query:)` takes the web UI's own filter syntax, pages with `after:`,
+and returns project-item ids at about one GraphQL point per 100. `project-views.ts` sends the
+distinct filters as aliased `items(query: $qN)` fields (at most ten per call) and the client keeps the
+items whose `itemId` came back. Things that are easy to get wrong:
+
+- **Filters are `-f` variables, never `-F`, never text in the query.** `-F` reads `@path` as a file
+  and types `true` or `12`; a filter is user-authored and can hold quotes and braces.
+- **A view's answer is project-item ids (`PVTI_…`), not the issue's id.** `ProjectItem.itemId` is the
+  former, `ProjectItem.id` the latter.
+- **GitHub does not error on a bad filter; it matches nothing.** So a view's filter text is shown
+  above its list, which is the only way to tell a wrong filter from an empty view.
+- **A filter that could not run shows every item** (`itemIds: null` plus `filterError`): showing
+  more is the safe way to be wrong. The same holds for a view with no filter.
+- **Views run beside the item pages, never after them, and never throw:** a failure becomes
+  `viewsError` and the project still loads. An answer with a *transient* failure (the views call, a
+  call for a filter, a lost page of matches) stays out of `projectCache`, which is named `project-v3` and
+  bumped whenever the answer's shape changes (see the cache-suffix rule below); an error GitHub
+  pinned on a filter is cached, since it fails the same way every time and refetching the project
+  would only cost.
+- **The walks that follow a filter's first page run one after another within a chunk of filters**, so a
+  project with many busy views does not start dozens of `gh` processes at once into GitHub's
+  concurrency limit. `loadProjectViews` takes the GraphQL runner as a parameter (`gh` by default) so
+  this orchestration is tested with a fake.
+- **Grouping and sorting happen on the client**, per view, from flat items in the project's order, so
+  switching tabs never asks GitHub again. See "Projects: grouping and sorting" below.
+
+## Projects: grouping and sorting
+
+`client/lib/project-grouping.ts` turns a view's items into sections; `project-field-values.ts` reads
+a field's value off an item. The rules worth knowing:
+
+- **Built-in fields are read by `dataType` from the item's own properties, never by name.** The
+  owner can call the Milestone field anything. Only the project's own fields (single select,
+  iteration, number, date, text) come from `item.values[field.id]`. The item page asks `fieldValues`
+  for scalar types only: nested connections there cost about 17 times as much, and labels,
+  milestone, parent and assignees come from `content`.
+- **Group order is the field's own:** a single select by option order, an iteration by start date,
+  a milestone by due date (undated after) then title in numeric order (M2, M2b, M3, M10), a parent by
+  repository then number, text and repository alphabetically. GitHub does not document its order, so
+  these live in `sortRankOf`, and the empty group's position is the one constant
+  `EMPTY_GROUP_FIRST`. Do not encode a date as a digit-leading string: the numeric-aware compare
+  reads "02026…" as the number 2026.
+- **Sorting puts empty values last in both directions** and falls back to the project's own order,
+  so a sort is stable.
+- **Only listed field kinds are grouped by** (`GROUPABLE`: single select, iteration, number, date,
+  text, milestone, repository, parent, assignees, created/updated/closed). Anything else (labels,
+  reviewers, progress, linked PRs, title, and a kind this code has never heard of, like `ISSUE_TYPE`)
+  gives one list and a note, not an error; so does a field id the view names that the project no
+  longer has. An allowlist, because the complement would group every item of an unknown kind under a
+  single "No <field>" with no note.
+- **A board view is drawn by `buildBoard`** (see "Projects: kanban"); it is the grouped list only when that returns `null`.
+- **Any change to the project answer's shape bumps the `Cache` name suffix** (`project-v3` →
+  `project-v4`), because a cached entry of the old shape would parse as an empty project for up to
+  five minutes. The old file stays on disk, unread.
+- A `SectionList` must not sit inside a `ScrollView`, so the notices are its header.
+
+## Projects: what the tab remembers
+
+`shared/project-settings.ts` is a third settings document, `projects`, registered in `index.server.ts`.
+`client/projects/use-project-memory.ts` reads and saves it; `projects-view.tsx` restores the last
+project and `project-board-view.tsx` reports the tab.
+
+- **It is not more keys on `display`, on purpose.** Zod drops keys an object does not know, so an older
+  client saving `display` (`commitWidth`, say) would silently erase keys a newer build added, and
+  raising `display`'s `version` would make older clients read it as invalid. An older build never
+  registers `projects`, so it cannot touch it. Any new per-project state goes here.
+- **Restoring happens once per mount**, when the document is ready: `target` is set from `lastProject`
+  unless the user already picked a project. Back to the list calls `forget` (clears `lastProject`, keeps
+  each project's `lastViewId`). The mode switcher still resets to Pull requests; only Projects
+  remembers.
+- **A remembered view id that no longer exists falls back to the first view** (`selectView`), so a view
+  deleted on GitHub never shows an empty tab.
+- **`byProject` is pruned to `MAX_REMEMBERED_PROJECTS` (50) by `seenAt`** on every write
+  (`pruneProjects`); `seenAt` is passed in by the caller, so the helpers stay pure and testable.
+- **Writes are queued** (`use-project-memory.ts`): two in quick succession would both read the same
+  revision and the second would be refused. Each runs after the last, applies its change to the values
+  shown *then*, retries once if refused, and is dropped with a warning if it still fails: what is
+  remembered is a convenience and the screen already shows the user's choice.
+
+## Projects: group and sort overrides
+
+`client/lib/project-overrides.ts` holds the pure part, `use-view-overrides.ts` the state, and
+`project-view-controls.tsx` with `project-control-menu.tsx` the menus.
+
+- **An override is applied to the view, not to the builders.** `applyOverride(view, override)` returns
+  a `ProjectView` with `groupByFieldIds` and `sortBy` swapped, so `buildSections` and `buildBoard` run
+  unchanged. The filter, the matched ids and the visible fields stay the saved view's.
+- **`undefined` keeps the saved value, `null` clears it, a value replaces it**; the menus' "As saved
+  view" and "None" are those two. The type allows an explicit `undefined` because the project uses
+  `exactOptionalPropertyTypes`.
+- **Picking a sort field replaces the view's whole sort with that one key; the direction toggle flips
+  only the first key and keeps the rest**, so toggling a multi-key saved view twice gives its sort back.
+- **A board's Group control is its swimlanes**; its columns stay what its column field says.
+- **Session state only**, per view id, in `useViewOverrides` (dropped when the project closes), so no
+  settings document grows and the saved view on GitHub is never confused with a local change. A
+  changed control is outlined and Reset restores the saved view.
+- **The fields offered** are `groupableFields` (all but `UNGROUPABLE`) and `sortableFields` (all but
+  labels), so a menu never offers what the grouping would answer with "isn't shown here".
+
+## Projects: load more
+
+The walk stops at a cap (`DEFAULT_PROJECT_ITEM_CAP`, 1000) and the client can raise it a step at a time
+(`PROJECT_ITEMS_STEP`) up to `PROJECT_ITEMS_CEILING` (5000); all three are in `shared/project-limits.ts`,
+a file of plain values both runtimes import.
+
+- **`cap` is an input of `board.project`, not a setting.** The default stays bounded for everyone and
+  more is an explicit choice made at the "Showing N of M" notice. It is client state in
+  `use-project-query.tsx` (reset when the project closes) and part of the query key
+  `["project", owner, number, cap]`; `useMarkProjectItemMerged` still matches by the `["project"]`
+  prefix.
+- **The daemon's cache keys on it**, but the default cap keeps the key it always had
+  (`projectCacheKey`), so no entry is orphaned and no cache name bump is needed: the answer's shape did
+  not change.
+- **The cap goes to both halves of the load**: the item pages and the view-filter membership
+  (`loadProjectViews(…, cap)`), so `matchesTruncated` and the tab counts agree with the items.
+- **A big load is refused before it starts.** `assertCanSpend(estimateWalkPoints(cap))` checks the last
+  `rateLimit` reading against the 100-point floor, so a 5000-item walk does not cross the floor halfway
+  and lose its partial answer. `assertBudget` still guards every call.
+- **A big load that fails goes back to the last cap that worked** (`lastGoodCap`), shows the reason in
+  the notice ("Could not load more: …") and keeps the board on screen. Without that an error replaces
+  the whole board and Refresh retries the same refused load. The estimate behind the refusal is a lower
+  bound (item pages for the full cap; not the filter membership walks, not what is left in the project).
+- **`keepPreviousData`** keeps the smaller answer on screen while the bigger one loads, and
+  `refreshing` is false for that placeholder so the Refresh spinner does not claim it.
+
+## Projects: search
+
+`client/lib/project-search.ts` narrows a project's items; `use-project-search.ts` holds the box's text
+and `project-search-box.tsx` draws it, over the list in `project-board-view.tsx`.
+
+- **It reuses the board's parser** (`parseSearchQuery`, `normalizeSearchText` in `client/lib/search.ts`,
+  `SearchTerm` now exported) and adds its own matcher: a project item has labels, assignees and a
+  milestone that a board card never had. Do not copy `matchesSearchTerms`; the duplicate-body lint
+  would fire, and the two match different fields on purpose.
+- **`#123` is an exact number**, a bare word is a substring: `#143` must not find 1430.
+- **The text is normalised once per item list** (`buildSearchIndex`, memoised in `useProjectSearch`),
+  not once per keystroke: with up to 5000 items a re-normalise on every key is tens of thousands of
+  regex calls. People and tags are kept as one entry each, so a word never matches across two values
+  (`@ada-bo` is not author `ada` plus assignee `bob`).
+- **The text belongs to the project, not to the tab.** The counts on every tab come from the
+  searched items (`viewItemCount(searched, view)`), so a count is what the list will hold. It is not
+  saved and is dropped when the project closes.
+- **It is client-side** and costs no GitHub call. GitHub's own `items(query:)` would match more
+  (field filters) but needs a round trip per keystroke.
+
+## Projects: kanban
+
+`client/lib/project-board.ts` turns a `BOARD_LAYOUT` view into columns by swimlanes of cards;
+`project-view-body.tsx` draws it, or the grouped list when `buildBoard` returns `null` (no column
+field, or one that cannot be grouped by).
+
+- **`bucketItems` (in `project-grouping.ts`) groups for both the list and the board.** They must group
+  identically, so there is one copy. The input is already sorted, which is how a cell keeps the
+  view's sort.
+- **Empty columns are drawn only for a single select**, from its options: that is the one field type
+  whose full list of values the project hands us. Any other field (milestone, iteration…) gets a
+  column per value present, with a note; drawing its empty ones would mean fetching the
+  configuration. A "No <field>" column exists only when some item lacks the value.
+- **Columns and lanes share one horizontal scroller** with the lanes in a vertical `FlatList` inside
+  it, so the columns stay lined up across lanes and the header row scrolls with them. The board's
+  width is set inline and its style is `flexGrow: 0, flexShrink: 0` (not `flex: 1`, which sets the
+  flex-basis to 0 and makes the browser ignore the width, so columns past the window cannot be
+  scrolled to); the content container is `flexGrow: 1`. If that misbehaves
+  on RN web, the fallbacks are a `ScrollView` of lanes each with its own horizontal scroller, then
+  the compact layout on wide windows.
+- **A cell shows `CARDS_PER_CELL` cards and a Show more button** rather than virtualising inside
+  every cell, which would nest a virtualised list in a virtualised list. The count is local state in
+  `ProjectKanban`, and the body is keyed by view id, so it resets when the tab changes.
+- **A card leaves out the column and lane fields**: where it sits already says them.
+- **Compact is one column at a time** behind chips, drawn as the plain item list (a `SectionList`,
+  lanes as folding sections). Stacked columns would be one long list in which the columns lose their
+  meaning. Folded lane keys are shared with the wide layout, so a lane stays folded across a resize.
+- **No option colours.** GitHub sends names (`GRAY`, `YELLOW`), and the theme has no hex for them.
+
 ## The cache module
 
 One class, `server/cache/cache.ts`'s `Cache<T>`, replaces every hand-rolled module-scope cache the
@@ -306,6 +493,34 @@ The chosen width is still committed once, on release, as a share of the body rat
 `detailWidthFraction` into the `displaySettings` document, and the panel adopts a share saved
 elsewhere only when no drag is in flight, so an external update never yanks the edge out from under
 a pointer mid-drag.
+
+## Opening a project item in the panel
+
+`client/lib/project-detail.ts` (`toDetailTarget`) dresses a `ProjectItem` as the `BoardItem` and column
+id the panel was written for. The same panel instance serves both: `BoardBody` renders the Projects tab
+and the `ItemDetailPanel` overlay in the one body view, so there is no second panel and no copy of
+`useBoardOverlays`.
+
+- **The id is the content's node id, not the project-item id (`PVTI_…`).** `board.item`, `detailsCache`,
+  the comments cache and the board's own copy of the same issue (which `detailItem` prefers, for fresher
+  labels and checks) are all keyed by it.
+- **`null` means "nothing to open"**: a draft note, or an item without a url, repository or number. A
+  row or card then opens the browser if it has a URL, and is inert if it has none (`useItemOpen`).
+- **It reaches rows and cards through a context** (`project-open-context.tsx`) because the panel belongs
+  to the surface, and threading two props through six components carries no logic. Outside a provider
+  the context is `null` and a row behaves as before.
+- **`reviewable` is false for a project item**, so `DetailActionsRow` hides Approve and Merge: Projects
+  is read-only. The board still passes `true`. Send to chat stays, since it writes nothing to GitHub.
+- **`commentsCount` is the one field a project item had to gain** (otherwise the summary would say "0
+  comments"); it is part of the project answer's shape, hence the `project-v4` cache name.
+- **A merge done on the board patches the project caches, both of them.** `dropItem` calls
+  `useMarkProjectItemMerged` (the client's `["project", …]` queries) and `mergeHandler` calls
+  `markProjectItemMerged` (the daemon's `projectCache.patchAll`); both use `withItemState` from
+  `shared/project-patch.ts`, matching the content's node id. Patching only the client would be undone
+  by its next refetch, which reads the daemon's entry. Projects itself offers no merge. Issues GitHub
+  auto-closes on a merge are not patched; Refresh covers them.
+- No Escape key and no focus move into the panel: a surface receives no key events, and the board
+  does not move focus either.
 
 ## Approve and merge
 
@@ -530,6 +745,7 @@ paint go through the host's own store (`shared/settings.ts`'s `displaySettings` 
 | Where | What | Why there |
 | --- | --- | --- |
 | Host settings store, `shared/settings.ts` | `hiddenRepositories`, `detailWidthFraction`, `watchedOwners`, `relation`, `sort` (`display`); the prompt templates (`prompts`) | Read only to draw the board. `useSettings` puts them on the client with no round trip, and the host pushes an edit to every connected client. |
+| Host settings store, `shared/project-settings.ts` | `lastProject`, and per project `lastViewId`, `viewOrder`, `seenAt` (`projects`) | What the Projects tab remembers. Its own document, not more keys on `display`: see below. |
 | `$PASEO_HOME/plugins/github-board/settings.json` | `login`, the `launch` defaults | Handlers act on them: `gh` runs every query as that login, and `board.send-options` answers with those defaults. A settings document is readable from the client only. |
 
 `relation` and `sort` are strings rather than enums for the same reason `hiddenRepositories` always

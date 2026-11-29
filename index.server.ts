@@ -22,7 +22,6 @@ import {
   loadComments,
   loadImage,
   loadItem,
-  loadProject,
   legacySettingsTaken,
   mergePullRequest,
   saveLogin,
@@ -31,6 +30,8 @@ import {
   sendToChat,
   toggleLabel,
 } from "./shared/board";
+import { loadProject } from "./shared/projects";
+import { projectSettings } from "./shared/project-settings";
 import { displaySettings, promptSettings } from "./shared/settings";
 
 export default function contribute(server: PluginServerContext) {
@@ -54,6 +55,7 @@ export default function contribute(server: PluginServerContext) {
   // client's `useSettings` reads and writes valid for this installation.
   server.registerSettings(displaySettings);
   server.registerSettings(promptSettings);
+  server.registerSettings(projectSettings);
 
   // Every handler awaits its own gh subprocess, so there is nothing to release.
   return () => {};
