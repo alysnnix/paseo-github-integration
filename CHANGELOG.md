@@ -9,6 +9,39 @@ pin and a line to read before you move.
 
 ## [Unreleased]
 
+### Changed
+
+- **Projects no longer assume a field called Status.** Built-in fields are read by their type, so a
+  renamed Milestone field still works. Board views are shown as a list grouped by their column field
+  until there is a kanban layout, with a note saying so.
+- The project cache file is now `project-v3.json`, because the answer's shape changed (items carry
+  their fields, and the Status columns are gone). The older `project.json` and `project-v2.json`
+  are no longer read and can be deleted.
+
+### Fixed
+
+- **A project with more than 100 items lost the rest.** `board.project` asked for `items(first: 100)`
+  once and never followed `endCursor`, so a larger project showed its first hundred cards and said
+  nothing. It now pages through every item, up to 1000. A later page that fails is retried once, and
+  if it fails again the reason is written to the plugin log, not swallowed.
+
+### Added
+
+- **A project's saved views as tabs.** Each tab runs the view's own filter through GitHub
+  (`items(query:)`), so it matches github.com exactly and the plugin parses no filter syntax. A tab
+  shows its filter text and an item count; a filter GitHub could not run shows every item with a
+  note, and a roadmap view is shown as a list with a link to it on GitHub.
+- **Each view's own grouping and sort.** A tab groups and sorts as its saved view does, from the
+  project's own fields: a single select in option order, a milestone by due date then title, a
+  parent issue, an assignee, a date, a number. Groups fold, and the "No <field>" group is shown. On a
+  wide window the view's visible fields (labels, milestone, status, sub-issue progress…) are columns
+  on each row; on a compact one the row stays a title with a few label chips. Long lists are
+  virtualised, so a thousand items scroll like a short list.
+- **Refresh on a project's board**, and a client cache for it: reopening a project within five
+  minutes renders at once instead of fetching again, the same as the main board.
+- **A notice when a project is cut short**: "Showing N of M items", for a project past the 1000-item
+  cap or one whose later pages failed. A partial result is never cached.
+
 ## [1.0.1] — 2026-09-12
 
 ### Changed

@@ -280,52 +280,6 @@ export const listProjects = defineRpc({
 });
 
 /**
- * An item on a project board. A draft has no repository, number or url: it is
- * a note that lives only in the project until someone converts it, so those
- * fields are nullable rather than faked.
- */
-export const ProjectItemSchema = z.object({
-  id: z.string(),
-  kind: z.enum(["issue", "pull-request", "draft"]),
-  title: z.string(),
-  url: z.string().nullable(),
-  repository: z.string().nullable(),
-  number: z.number().int().nullable(),
-  state: z.enum(["open", "draft", "closed", "merged"]).nullable(),
-  author: z.string().nullable(),
-  labels: z.array(z.string()),
-  updatedAt: z.string(),
-});
-
-export type ProjectItem = z.output<typeof ProjectItemSchema>;
-
-/**
- * One project's items grouped the way the project groups them: by its Status
- * single-select field, in the order the field declares its options, with
- * whatever has no status last. That is the board GitHub renders, so the plugin
- * renders the same rather than inventing an order.
- */
-export const loadProject = defineRpc({
-  name: "board.project",
-  input: z.object({
-    owner: z.string().min(1),
-    number: z.number().int(),
-    force: z.boolean().default(false),
-  }),
-  output: z.object({
-    title: z.string(),
-    url: z.string(),
-    columns: z.array(
-      z.object({
-        /** The Status option, or an empty string for the no-status group. */
-        name: z.string(),
-        items: z.array(ProjectItemSchema),
-      }),
-    ),
-  }),
-});
-
-/**
  * How the workspace is cut: on the project's own checkout, or on a fresh Paseo
  * worktree branched off it. The daemon spells these as the two `source` kinds
  * of `workspace.create`, and only a git project can be worktreed.
