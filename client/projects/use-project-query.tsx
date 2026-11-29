@@ -2,7 +2,7 @@ import { useCallback, useRef } from "react";
 import { useRpc } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
 
-import { loadProject } from "../../shared/board";
+import { loadProject } from "../../shared/projects";
 import { STALE_AFTER_MS } from "../board/constants";
 
 /**

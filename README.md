@@ -37,7 +37,8 @@ issue or pull request pinned to the top of the conversation.
 ![One pull request open in the detail panel: title, author, branches, checks, the Approve, Merge,
 Send to chat and Open on GitHub actions, and the rendered body.](images/detail-panel.png)
 
-**Projects.** The Projects v2 boards you and your watched owners own, grouped by their Status
+**Projects.** The Projects v2 boards you and your watched owners own. A project opens on its saved
+views as tabs, each filtered by GitHub as on github.com, with the items grouped by their Status
 column. Projects need a scope `gh auth login` does not grant, so a token without it gets the
 command to run and a button to copy it, rather than an error.
 
@@ -81,6 +82,9 @@ inputs.paseo-github.url = "github:alysnnix/paseo-github-integration";
   itself and cannot log you in.
 - **Projects needs a scope `gh auth login` does not grant.** Without `read:project` the Projects
   tab shows the command to run instead of your boards.
+- **A saved view only chooses items.** Its grouping, sorting, columns and board or roadmap layout are
+  not reproduced yet; every view is a list grouped by Status. A view with more matches than were
+  loaded shows the ones that were.
 - **A project board shows up to 1000 items.** It pages through them 100 at a time; past that, or
   if a later page fails, it says "Showing N of M items" and Open on GitHub has the rest.
 - **The board is a `state:open` search.** Closed issues and merged pull requests leave it; there is
