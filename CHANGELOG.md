@@ -9,6 +9,14 @@ pin and a line to read before you move.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Approving, merging and labelling work again.** `rateLimit` was inserted into every `gh api
+  graphql` call, and it is a field of GitHub's `Query` type alone, so every mutation came back as
+  `Field 'rateLimit' doesn't exist on type 'Mutation'` — an error naming the rate limit, for a
+  request that had not touched it. Only queries carry the sibling now, covered by
+  `server/github/rate-limit.test.ts`, which reads the mutations out of the modules that ship them.
+
 ## [1.0.1] — 2026-09-12
 
 ### Changed

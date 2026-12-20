@@ -77,6 +77,14 @@ function matchingBrace(text: string, openIndex: number): number {
 
 const FRAGMENT_HEADER = /^\s*fragment\s+\w+\s+on\s+\w+\s*\{/;
 
+const OPERATION_KEYWORD = /^\s*(query|mutation|subscription)\b/;
+
+/** `rateLimit` is a field of `Query` alone: on a mutation it costs the whole request. No keyword is the `{ … }` shorthand, a query. */
+function isQueryOperation(query: string, operationStart: number): boolean {
+  const match = OPERATION_KEYWORD.exec(query.slice(operationStart));
+  return match === null || match[1] === "query";
+}
+
 /** Skips past every leading `fragment Name on Type { ... }` block, to where the operation itself begins. */
 function skipFragments(query: string): number {
   let index = 0;
@@ -90,15 +98,17 @@ function skipFragments(query: string): number {
 
 /**
  * Adds `rateLimit { cost remaining limit resetAt }` as a sibling of the
- * operation's own root fields, so every request this plugin makes reports its
+ * operation's own root fields, so every query this plugin makes reports its
  * own cost and the budget left over. Inserted textually — every query here is
  * a hand-written string passed straight to `gh api graphql`, never built with
  * a real GraphQL parser — immediately after the operation's opening brace,
  * which is why any leading fragment definitions are skipped first: their own
- * opening brace is not the one this must land beside.
+ * opening brace is not the one this must land beside. A mutation is returned
+ * untouched, for the reason on `isQueryOperation`.
  */
 export function injectRateLimit(query: string): string {
   const operationStart = skipFragments(query);
+  if (!isQueryOperation(query, operationStart)) return query;
   const braceIndex = query.indexOf("{", operationStart);
   if (braceIndex === -1) return query;
   return `${query.slice(0, braceIndex + 1)}\n  rateLimit { cost remaining limit resetAt }${query.slice(braceIndex + 1)}`;

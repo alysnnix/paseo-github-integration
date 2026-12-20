@@ -214,10 +214,17 @@ know how to transform a cached value in place, not which cached values exist.
 
 ## The rate limit
 
-Every GraphQL request this plugin makes has `rateLimit { cost remaining limit resetAt }` textually
+Every GraphQL **query** this plugin makes has `rateLimit { cost remaining limit resetAt }` textually
 inserted as a sibling of the operation's own selection (`injectRateLimit`,
 `server/github/rate-limit.ts`, which skips past any leading `fragment` blocks to find the right
-brace). The reading is recorded after every call and checked before the next one: `assertBudget`
+brace). A mutation never does, and must not: `rateLimit` is a field of GitHub's `Query` type alone,
+so a mutation carrying it is rejected whole with `Field 'rateLimit' doesn't exist on type
+'Mutation'` — which is how approve, merge and label toggle were all broken at once, by an error that
+named the rate limit while having nothing to do with it. `isQueryOperation` is that guard and
+`rate-limit.test.ts` holds it, including a case that reads the shipped mutations straight out of
+`server/items/` so a new one cannot quietly opt back in. A write still costs points and is still
+refused below the floor; only the field goes. The reading is recorded after every call that carries
+one and checked before the next one, writes included: `assertBudget`
 refuses to run a further `gh api graphql` call once the last known `remaining` drops below the
 100-point floor, with the message
 
